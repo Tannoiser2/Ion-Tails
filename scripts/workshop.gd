@@ -7,6 +7,8 @@ extends VBoxContainer
 signal closed
 
 var main                       # la scena principale (campi di testo, token, rete)
+const TOKEN_ASPECT := 1.92
+
 var land := true
 var cfg: Dictionary = {}       # navetta in costruzione
 var view := "build"            # "build" oppure "gallery"
@@ -129,20 +131,39 @@ func _build() -> void:
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 4)
 		pc.add_child(cv)
-		var hb: BoxContainer = HBoxContainer.new() if land else VBoxContainer.new()
-		hb.add_theme_constant_override("separation", 8 if land else 4)
+		var hb := VBoxContainer.new()
+		hb.add_theme_constant_override("separation", 4)
 		var ct: TextureRect = main._gadget_img("cat_" + cat.to_lower(), 24)
 		ct.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		hb.add_child(ct)
 		var grid := GridContainer.new()
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.columns = 4 if land else 2
-		grid.add_theme_constant_override("h_separation", 6)
-		grid.add_theme_constant_override("v_separation", 4)
+		grid.columns = 3
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 2)
+		var tbs: Array = []
 		for k in SledGame.GADGET_ORDER:
 			if String(SledGame.GADGETS[k][1]) != cat:
 				continue
-			grid.add_child(_gadget_toggle(k, g.has(k), left))
+			var tb := _gadget_toggle(k, g.has(k), left)
+			tbs.append(tb)
+			grid.add_child(tb)
+		# i token occupano tutta la larghezza: colonne e altezza si adattano allo spazio vero
+		grid.resized.connect(func():
+			var w: float = grid.size.x
+			if w < 50.0:
+				return
+			var nc := 6
+			for c in ([2, 3, 4, 6] if land else [4]):
+				if not land or ((w - 4.0 * (c - 1)) / c) / TOKEN_ASPECT <= 112.0:
+					nc = c
+					break
+			if grid.columns != nc:
+				grid.columns = nc
+			var th: float = ((w - 4.0 * (nc - 1)) / nc) / TOKEN_ASPECT
+			for tb2 in tbs:
+				if absf((tb2 as Button).custom_minimum_size.y - th) > 0.5:
+					(tb2 as Button).custom_minimum_size = Vector2(0, th))
 		hb.add_child(grid)
 		cv.add_child(hb)
 		cats.add_child(pc)
@@ -248,7 +269,7 @@ func _small_btn(text: String, on: bool, col := Color(0, 0, 0, 0)) -> Button:
 func _gadget_toggle(k: String, on: bool, left: int) -> Button:
 	var b := Button.new()
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.custom_minimum_size = Vector2(120, 34 if land else 48)
+	b.custom_minimum_size = Vector2(0, 60)
 	b.tooltip_text = "%s: %s" % [SledGame.gadget_name(k), SledGame.GADGETS[k][2]]
 	b.disabled = not on and left < ShipBuild.GADGET_COST
 	var empty := StyleBoxEmpty.new()
@@ -259,10 +280,6 @@ func _gadget_toggle(k: String, on: bool, left: int) -> Button:
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	t.set_anchors_preset(Control.PRESET_FULL_RECT)
-	t.offset_left = 4
-	t.offset_right = -4
-	t.offset_top = 3
-	t.offset_bottom = -3
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	t.modulate = Color(1.12, 1.12, 1.12, 1) if on else Color(0.45, 0.48, 0.55, 0.7)
 	b.add_child(t)

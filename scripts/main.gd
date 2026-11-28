@@ -4179,15 +4179,30 @@ func _energy_panel() -> VBoxContainer:
 
 ## Due tasti per gadget: «Cecchino 1» e «Cecchino 2» (il token con il numero dei punti).
 ## Se ne accende al massimo uno; toccando quello acceso si spegne (gadget non usato).
+## Altezza del token nel pannello: il più grande che lo spazio sotto lo schermo permette.
+func _gadget_h(big: bool, compact: bool) -> float:
+	var vh: float = get_viewport().get_visible_rect().size.y
+	var rows: int = 0
+	for k in cur.mounted:
+		rows += 1
+	if compact:
+		return clampf((vh - 430.0) / maxf(1.0, ceilf(rows / 2.0)) - 4.0, 30.0, 52.0)
+	var avail: float = vh - (700.0 if big else 430.0)
+	return clampf(avail / maxf(1.0, float(rows)) - 4.0, 54.0 if big else 42.0, 84.0 if big else 70.0)
+
 func _gadget_row(k: String, left: int, big := false, compact := false) -> HBoxContainer:
 	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", 6)
+	r.add_theme_constant_override("separation", 14)
+	r.alignment = BoxContainer.ALIGNMENT_CENTER
 	var cur_lv := SledGame.level(en_draft, k)
 	for lv in range(1, SledGame.max_level(k) + 1):
 		var on := lv == cur_lv
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(70 if compact else 140, (40 if big else 32) if compact else (50 if big else 42))
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		# token e numero attaccati, il tasto è largo quanto basta
+		var th: float = _gadget_h(big, compact)
+		var nw: float = 24.0 if compact else 30.0
+		b.custom_minimum_size = Vector2(th * 1.92 + nw + 2.0, th)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.disabled = not on and lv - cur_lv > left
 		b.tooltip_text = "%s %d" % [SledGame.gadget_name(k), lv]
 		# nessun riquadro: l'immagine del token è il pulsante (acceso = luminoso, spento = scuro)
@@ -4195,7 +4210,7 @@ func _gadget_row(k: String, left: int, big := false, compact := false) -> HBoxCo
 		for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
 			b.add_theme_stylebox_override(sn, empty)
 		var hb := HBoxContainer.new()
-		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		hb.add_theme_constant_override("separation", 2)
 		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(hb)
@@ -4203,21 +4218,17 @@ func _gadget_row(k: String, left: int, big := false, compact := false) -> HBoxCo
 		t.texture = _gadget_tex(k)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.custom_minimum_size = Vector2(th * 1.92, th)
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		t.modulate = Color(1.12, 1.12, 1.12, 1) if on else (Color(0.4, 0.42, 0.48, 0.55) if b.disabled else Color(0.62, 0.65, 0.72, 1))
 		hb.add_child(t)
-		var n := _big(str(lv), (20 if compact else (26 if big else 22)), UIKit.ENERGY if on else (UIKit.MUTED if b.disabled else UIKit.INK))
-		n.custom_minimum_size = Vector2(26, 0)
+		var n := _big(str(lv), (20 if compact else (28 if big else 24)), UIKit.ENERGY if on else (UIKit.MUTED if b.disabled else UIKit.INK))
+		n.custom_minimum_size = Vector2(nw, 0)
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		n.size_flags_vertical = Control.SIZE_FILL
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(n)
-		var mg := Control.new()
-		mg.custom_minimum_size = Vector2(4, 0)
-		mg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(mg)
 		b.pressed.connect(func():
 			if on:
 				en_draft.erase(k)
