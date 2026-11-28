@@ -105,6 +105,8 @@ func _build_hud() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(root)
+	_build_cockpit_overlay(root)
+	_build_replay_bar(root)
 	# due disposizioni: verticale (pannelli sopra e sotto) e orizzontale (pannello a destra)
 	portrait_box = VBoxContainer.new()
 	portrait_box.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -188,6 +190,14 @@ func _build_hud() -> void:
 			board.focus_cell(cur.cell))
 	board.follow_changed.connect(func(on): bv.set_pressed_no_signal(on))
 	row.add_child(bv)
+	var bk := UIKit.button("Cockpit")
+	bk.custom_minimum_size = Vector2(0, 32)
+	bk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bk.add_theme_font_size_override("font_size", 15)
+	bk.toggle_mode = true
+	bk.pressed.connect(_cockpit_cycle)
+	_cockpit_btns.append(bk)
+	row.add_child(bk)
 	var bh := UIKit.button("Regole")
 	bh.custom_minimum_size = Vector2(0, 32)
 	bh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -301,6 +311,9 @@ func _apply_layout() -> void:
 		portrait_box.visible = true
 		tab_row.visible = true
 	_apply_tab()
+	if phase == "replay":
+		land_box.visible = false
+		portrait_box.visible = false
 	if modal_root and (phase == "menu" or game == null):
 		var pg := menu_page
 		_close_modal()
@@ -2002,12 +2015,26 @@ func _all_cpu() -> bool:
 			return false
 	return true
 
+## Blast ionico: a fine turno, dopo che tutti hanno mosso.
+func _run_blasts() -> void:
+	game.log_text = ""
+	var res: Array = game.apply_round_blasts()
+	if res.is_empty():
+		return
+	_refresh()
+	for r in res:
+		await _play_gadget_fx(r["gfx"])
+	board.redraw()
+	_refresh()
+	await _pause(0.5)
+
 func _next_turn() -> void:
 	if game.over:
 		return
 	while game.oi < game.order.size() and not game.racing(game.order[game.oi]):
 		game.oi += 1
 	if game.oi >= game.order.size():
+		await _run_blasts()
 		if game.check_round_end():
 			_show_results()
 		else:
@@ -2196,6 +2223,134 @@ var replay_stop := false
 var replay_round := 0
 var replay_carry := 0.0
 
+# ---------- vista dal cockpit ----------
+var _cockpit_overlay: CockpitOverlay
+var _cockpit_btns: Array = []
+
+func _build_cockpit_overlay(root: Control) -> void:
+	_cockpit_overlay = CockpitOverlay.new()
+	_cockpit_overlay.visible = false
+	root.add_child(_cockpit_overlay)
+	root.move_child(_cockpit_overlay, 0)
+
+## Accende o spegne la vista in prima persona. In gara: sulla navetta di chi guarda (o di chi è
+## di turno); nel replay: passa da una navetta alla successiva e poi torna alla vista normale.
+func _cockpit_cycle() -> void:
+	if game == null:
+		return
+	var ids := []
+	if phase == "replay":
+		for p in game.players:
+			ids.append(p.id)
+	else:
+		var v = _viewer()
+		var t = v if v != null else cur
+		if t != null:
+			ids.append(t.id)
+	var i: int = ids.find(board.cockpit_id)
+	if i + 1 < ids.size():
+		_cockpit_set(int(ids[i + 1]))
+	else:
+		_cockpit_set(-1)
+
+func _cockpit_set(id: int) -> void:
+	board.cockpit_id = id
+	var on := id >= 0 and game != null and id < game.players.size()
+	if _cockpit_overlay:
+		_cockpit_overlay.visible = on
+		if on:
+			var q = game.players[id]
+			_cockpit_overlay.set_ship(q.color.lightened(0.2), "%s" % q.name)
+	for b in _cockpit_btns:
+		if is_instance_valid(b):
+			(b as Button).set_pressed_no_signal(on)
+	if _rb_cockpit:
+		_rb_cockpit.text = ("Cockpit: %s" % game.players[id].name) if on else "Cockpit"
+
+
+# ---------- replay a schermo intero ----------
+var replay_bar: PanelContainer
+var _rb_label: Label
+var _rb_prog: ProgressBar
+var _rb_pause: Button
+var _rb_speed: Button
+var _rb_cockpit: Button
+
+## Barra di stato del replay: in alto, a tutta larghezza; a sinistra il turno e l'avanzamento,
+## a destra i tasti.
+func _build_replay_bar(root: Control) -> void:
+	replay_bar = PanelContainer.new()
+	replay_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	replay_bar.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.PANEL, 0.92), 0, Color(0, 0, 0, 0), 0, 8))
+	replay_bar.visible = false
+	root.add_child(replay_bar)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	replay_bar.add_child(h)
+	_rb_label = UIKit.label("Replay", 20, UIKit.INK)
+	_rb_label.add_theme_font_override("font", UIKit.font(UIKit.F_TITLE))
+	_rb_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_rb_label.custom_minimum_size = Vector2(150, 0)
+	_rb_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(_rb_label)
+	_rb_prog = ProgressBar.new()
+	_rb_prog.show_percentage = false
+	_rb_prog.custom_minimum_size = Vector2(60, 12)
+	_rb_prog.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_rb_prog.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(_rb_prog)
+	var bv := UIKit.button("Segui")
+	bv.custom_minimum_size = Vector2(0, 40)
+	bv.toggle_mode = true
+	bv.button_pressed = true
+	bv.toggled.connect(func(on): board.set_follow(on))
+	board.follow_changed.connect(func(on): bv.set_pressed_no_signal(on))
+	h.add_child(bv)
+	_rb_cockpit = UIKit.button("Cockpit")
+	_rb_cockpit.custom_minimum_size = Vector2(150, 40)
+	_rb_cockpit.pressed.connect(_cockpit_cycle)
+	h.add_child(_rb_cockpit)
+	_rb_pause = UIKit.button("Pausa")
+	_rb_pause.custom_minimum_size = Vector2(110, 40)
+	_rb_pause.pressed.connect(func():
+		replay_paused = not replay_paused
+		_replay_bar_update())
+	h.add_child(_rb_pause)
+	_rb_speed = UIKit.button("Velocità ×1")
+	_rb_speed.custom_minimum_size = Vector2(130, 40)
+	_rb_speed.pressed.connect(func():
+		replay_speed = 1.0 if replay_speed >= 4.0 else replay_speed * 2.0
+		_replay_bar_update())
+	h.add_child(_rb_speed)
+	var bx := UIKit.button("Esci dal replay", true)
+	bx.custom_minimum_size = Vector2(0, 40)
+	bx.pressed.connect(func(): replay_stop = true)
+	h.add_child(bx)
+
+func _replay_bar_update() -> void:
+	if replay_bar == null or game == null:
+		return
+	var total: int = max(game.history.size(), 1)
+	_rb_label.text = "Replay %d/%d" % [replay_round, total]
+	_rb_prog.max_value = total
+	_rb_prog.value = replay_round
+	_rb_pause.text = "Riprendi" if replay_paused else "Pausa"
+	_rb_speed.text = "Velocità ×%d" % int(replay_speed)
+
+## Replay: pista a tutto schermo, solo la barra in alto. Fuori dal replay tornano i pannelli.
+func _replay_ui(on: bool) -> void:
+	if replay_bar == null:
+		return
+	replay_bar.visible = on
+	if on:
+		land_box.visible = false
+		portrait_box.visible = false
+		_replay_bar_update()
+	else:
+		land_box.visible = layout_mode == "land"
+		portrait_box.visible = layout_mode != "land"
+
+
 ## Rivede la gara giro per giro: in ogni giro tutte le navette partono insieme dalla casella
 ## di partenza e arrivano insieme alla casella d'arrivo; chi fa più strada va più veloce.
 func start_replay() -> void:
@@ -2225,6 +2380,7 @@ func start_replay() -> void:
 	replay_stop = false
 	replay_paused = false
 	phase = "replay"
+	_replay_ui(true)
 	board.current_id = -1
 	board.destinations = []
 	board.redraw()
@@ -2268,6 +2424,8 @@ func start_replay() -> void:
 						at = clamp(float(k) / float(n), 0.0, 1.0) if k >= 0 else 0.5
 					"missile":
 						at = 0.8 + randf() * 0.1
+					"blast":
+						at = 0.995
 				evs.append({"at": at, "g": g})
 		evs.sort_custom(func(x, y): return float(x["at"]) < float(y["at"]))
 		var ev_i := 0
@@ -2351,6 +2509,8 @@ func start_replay() -> void:
 	game.fresh = final_snow
 	board.reset_snow()
 	board.replay.clear()
+	_cockpit_set(-1)
+	_replay_ui(false)
 	_sync_gadget_view()
 	board.redraw()
 	_show_results()
@@ -2776,6 +2936,9 @@ func _sim_resolve(my: int) -> void:
 	await _pause(0.6)
 	if my != race_id:
 		return
+	await _run_blasts()
+	if my != race_id:
+		return
 	if game.check_round_end():
 		_show_results()
 	else:
@@ -2965,6 +3128,8 @@ func _refresh() -> void:
 		if want != port_tab:
 			port_tab = want
 			_apply_tab()
+	if board.cockpit_id >= 0 and phase in ["slots", "dest", "cards", "energy", "over", "menu"]:
+		_cockpit_set(-1)
 	_sync_gadget_view()
 	board.preview = []
 	var sig := ""
@@ -2987,9 +3152,20 @@ func _refresh() -> void:
 	board.redraw()
 	_render_top()
 	_render_bottom()
+	if phase == "replay":
+		_replay_bar_update()
 
 func _process(_d: float) -> void:
-	if board and top_panel and bottom_panel:
+	if board and _cockpit_overlay and _cockpit_overlay.visible:
+		# la cornice dell'abitacolo copre solo la parte di schermo libera dai pannelli
+		_cockpit_overlay.offset_right = -board.hud_right
+		_cockpit_overlay.offset_top = board.hud_top
+		_cockpit_overlay.offset_bottom = -board.hud_bottom
+	if board and replay_bar and replay_bar.visible:
+		board.hud_top = replay_bar.size.y
+		board.hud_bottom = 0.0
+		board.hud_right = 0.0
+	elif board and top_panel and bottom_panel:
 		if layout_mode == "land":
 			board.hud_top = 0.0
 			board.hud_bottom = 0.0
@@ -3256,22 +3432,6 @@ func _render_bottom() -> void:
 		"slots", "slotsAI":
 			return
 		"replay":
-			var rr := HBoxContainer.new()
-			rr.add_theme_constant_override("separation", 10)
-			var bp := UIKit.button("Riprendi" if replay_paused else "Pausa")
-			bp.pressed.connect(func():
-				replay_paused = not replay_paused
-				_refresh())
-			rr.add_child(bp)
-			var bs := UIKit.button("Velocità ×%d" % int(replay_speed))
-			bs.pressed.connect(func():
-				replay_speed = 1.0 if replay_speed >= 4.0 else replay_speed * 2.0
-				_refresh())
-			rr.add_child(bs)
-			var bx := UIKit.button("Esci dal replay", true)
-			bx.pressed.connect(func(): replay_stop = true)
-			rr.add_child(bx)
-			bottom_box.add_child(rr)
 			return
 		"over":
 			bottom_box.add_child(_hint(game.log_text))
@@ -4122,26 +4282,19 @@ func _energy_panel() -> VBoxContainer:
 		if not low:
 			grp.add_child(_gadget_img("cat_" + cat.to_lower(), 30 if big else 24))
 		var nk := 0
-		# tanti gadget montati: due per riga
-		var compact: bool = cur.mounted.size() > 10 and not big
-		var holder: Container = grp
-		if compact:
-			var gr := GridContainer.new()
-			gr.columns = 2
-			gr.add_theme_constant_override("h_separation", 10)
-			gr.add_theme_constant_override("v_separation", 4)
-			grp.add_child(gr)
-			holder = gr
+		# due gadget per riga: un solo token per gadget, ogni tocco alza il livello (1, 2, 3, poi 0)
+		var gr := GridContainer.new()
+		gr.columns = 2
+		gr.add_theme_constant_override("h_separation", 6)
+		gr.add_theme_constant_override("v_separation", 2)
+		gr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grp.add_child(gr)
 		for k in SledGame.GADGET_ORDER:
 			if String(SledGame.GADGETS[k][1]) != cat or not cur.mounted.has(k):
 				continue
 			nk += 1
-			var gr_row := _gadget_row(k, left, big, compact)
-			gr_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			holder.add_child(gr_row)
-			if k == "sn" and SledGame.level(en_draft, "sn") > 0 and not compact:
-				grp.add_child(_sniper_targets(big))
-		if compact and SledGame.level(en_draft, "sn") > 0 and cat == "Attacchi":
+			gr.add_child(_gadget_row(k, left, big, false))
+		if cat == "Attacchi" and SledGame.level(en_draft, "sn") > 0:
 			grp.add_child(_sniper_targets(big))
 		if nk == 0:
 			var nl := UIKit.label("Nessun gadget montato", 14, UIKit.MUTED)
@@ -4158,6 +4311,9 @@ func _energy_panel() -> VBoxContainer:
 			v.add_child(sp)
 	if en_info != "" and not low:
 		v.add_child(_fixed_box(en_info, UIKit.SOFT, UIKit.MUTED, 13))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	v.add_child(gap)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var b1 := UIKit.button("Azzera")
@@ -4177,75 +4333,77 @@ func _energy_panel() -> VBoxContainer:
 	v.add_child(row)
 	return v
 
-## Due tasti per gadget: «Cecchino 1» e «Cecchino 2» (il token con il numero dei punti).
-## Se ne accende al massimo uno; toccando quello acceso si spegne (gadget non usato).
-## Altezza del token nel pannello: il più grande che lo spazio sotto lo schermo permette.
-func _gadget_h(big: bool, compact: bool) -> float:
+## Altezza del token nel pannello: il più grande che lo spazio sotto lo schermo permette
+## (due gadget per riga).
+func _gadget_h(big: bool, _compact: bool) -> float:
 	var vh: float = get_viewport().get_visible_rect().size.y
-	var rows: int = 0
-	for k in cur.mounted:
+	var rows := 0
+	for cat in SledGame.CATEGORIES:
+		var n := 0
+		for k in cur.mounted:
+			if String(SledGame.GADGETS[k][1]) == cat:
+				n += 1
+		rows += int(ceil(n / 2.0))
+	if SledGame.level(en_draft, "sn") > 0:
 		rows += 1
-	if compact:
-		return clampf((vh - 430.0) / maxf(1.0, ceilf(rows / 2.0)) - 4.0, 30.0, 52.0)
-	var avail: float = vh - (700.0 if big else 430.0)
-	return clampf(avail / maxf(1.0, float(rows)) - 4.0, 54.0 if big else 42.0, 84.0 if big else 70.0)
+	var avail: float = vh - (700.0 if big else 340.0)
+	return clampf(avail / maxf(1.0, float(rows)) - 4.0, 44.0 if big else 32.0, 96.0 if big else 80.0)
 
-func _gadget_row(k: String, left: int, big := false, compact := false) -> HBoxContainer:
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", 14)
-	r.alignment = BoxContainer.ALIGNMENT_CENTER
+## Un solo token per gadget: ogni tocco alza di uno il livello (1, 2, 3) e dopo il 3 torna a 0.
+## Se i punti rimasti non bastano per il livello dopo, torna subito a 0.
+func _gadget_row(k: String, left: int, big := false, compact := false) -> Control:
 	var cur_lv := SledGame.level(en_draft, k)
-	for lv in range(1, SledGame.max_level(k) + 1):
-		var on := lv == cur_lv
-		var b := Button.new()
-		# token e numero attaccati, il tasto è largo quanto basta
-		var th: float = _gadget_h(big, compact)
-		var nw: float = 24.0 if compact else 30.0
-		b.custom_minimum_size = Vector2(th * 1.92 + nw + 2.0, th)
-		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		b.disabled = not on and lv - cur_lv > left
-		b.tooltip_text = "%s %d" % [SledGame.gadget_name(k), lv]
-		# nessun riquadro: l'immagine del token è il pulsante (acceso = luminoso, spento = scuro)
-		var empty := StyleBoxEmpty.new()
-		for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
-			b.add_theme_stylebox_override(sn, empty)
-		var hb := HBoxContainer.new()
-		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		hb.add_theme_constant_override("separation", 2)
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(hb)
-		var t := TextureRect.new()
-		t.texture = _gadget_tex(k)
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		t.custom_minimum_size = Vector2(th * 1.92, th)
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		t.modulate = Color(1.12, 1.12, 1.12, 1) if on else (Color(0.4, 0.42, 0.48, 0.55) if b.disabled else Color(0.62, 0.65, 0.72, 1))
-		hb.add_child(t)
-		var n := _big(str(lv), (20 if compact else (28 if big else 24)), UIKit.ENERGY if on else (UIKit.MUTED if b.disabled else UIKit.INK))
-		n.custom_minimum_size = Vector2(nw, 0)
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		n.size_flags_vertical = Control.SIZE_FILL
-		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(n)
-		b.pressed.connect(func():
-			if on:
-				en_draft.erase(k)
-				if k == "sn":
-					en_draft.erase("snt")
-				en_info = ""
-			else:
-				en_draft[k] = lv
-				if k == "sn" and not en_draft.has("snt"):
-					for q in game.race_order():
-						if q != cur and not game.invisible(q):
-							en_draft["snt"] = q.id
-							break
-				en_info = "[b]%s %d[/b]: %s." % [SledGame.gadget_name(k), lv, SledGame.GADGETS[k][2]]
-			_refresh())
-		r.add_child(b)
-	return r
+	var th: float = _gadget_h(big, compact)
+	var nw: float = clampf(th * 0.8, 28.0, 64.0) * 0.95
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(th * 1.92 + nw + 4.0, th)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.disabled = cur_lv == 0 and left < 1
+	b.tooltip_text = "%s: %s" % [SledGame.gadget_name(k), SledGame.GADGETS[k][2]]
+	var empty := StyleBoxEmpty.new()
+	for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
+		b.add_theme_stylebox_override(sn, empty)
+	var hb := HBoxContainer.new()
+	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hb.add_theme_constant_override("separation", 3)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(hb)
+	var t := TextureRect.new()
+	t.texture = _gadget_tex(k)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(th * 1.92, th)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var on := cur_lv > 0
+	t.modulate = Color(1.12, 1.12, 1.12, 1) if on else (Color(0.4, 0.42, 0.48, 0.55) if b.disabled else Color(0.62, 0.65, 0.72, 1))
+	hb.add_child(t)
+	var n := _big(str(cur_lv), int(clampf(th * 0.8, 28.0, 64.0)), UIKit.ENERGY if on else (UIKit.MUTED if b.disabled else UIKit.INK))
+	n.custom_minimum_size = Vector2(nw, 0)
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	n.size_flags_vertical = Control.SIZE_FILL
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(n)
+	b.pressed.connect(func():
+		var nxt := cur_lv + 1
+		if nxt > SledGame.max_level(k) or nxt - cur_lv > left:
+			nxt = 0
+		if nxt == 0:
+			en_draft.erase(k)
+			if k == "sn":
+				en_draft.erase("snt")
+			en_info = ""
+		else:
+			en_draft[k] = nxt
+			if k == "sn" and not en_draft.has("snt"):
+				for q in game.race_order():
+					if q != cur and not game.invisible(q):
+						en_draft["snt"] = q.id
+						break
+			en_info = "[b]%s %d[/b]: %s." % [SledGame.gadget_name(k), nxt, SledGame.GADGETS[k][2]]
+		_refresh())
+	return b
 
 ## Bersaglio del cecchino: un pulsante per navetta in gara.
 func _sniper_targets(big := false) -> HFlowContainer:

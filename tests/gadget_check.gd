@@ -71,10 +71,9 @@ func _init() -> void:
 	cc.cell = g._straight(lane)
 	var b0: int = b.cell
 	var c0: int = cc.cell
-	var o2 := {"path": [lane], "end": lane, "from": lane, "dents": 0, "speed": 3}
-	var m2 := []
-	g._gadgets_after_move(a, o2, m2)
-	print("blast: ", m2)
+	a.cell = lane
+	var bl := g.apply_round_blasts()
+	print("blast a fine turno: ", bl.size(), " ", g.log_text)
 	if b.cell == b0 and b.dents == 0 and not b.half: print("ERRORE blast a fianco"); ok = false
 	if cc.cell == c0 and not cc.half: print("ERRORE blast davanti"); ok = false
 	# CME: il missile deviato va verso la navetta nella corsia accanto

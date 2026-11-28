@@ -50,7 +50,7 @@ func _run() -> void:
 	await shot("03_energy")
 	main.en_draft = {"iv": 1, "sh": 1, "ra": 1, "bo": 1, "sn": 1, "snt": main.game.players[1].id}
 	main._refresh()
-	await wait(0.3)
+	await wait(1.2)
 	await shot("04_energy_sel")
 	main._energy_confirm()
 	await until(["cards"])

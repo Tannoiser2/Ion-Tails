@@ -16,43 +16,43 @@ const SECTIONS := [
 	["keys", "Comandi"],
 ]
 
-## Un gadget: [chiave, effetto con 1 punto, effetto con 2 punti, note]. Nome e categoria vengono da SledGame.
+## Un gadget: [chiave, effetto con 1 punto, con 2 punti, con 3 punti, note]. Nome e categoria vengono da SledGame.
 const GADGET_TEXT := {
-	"sn": ["Spara alla navetta scelta, mira 55%.", "Mira 80%.",
-		"Il bersaglio si sceglie con i pulsanti «su …» che compaiono sotto il gadget. Il colpo parte quando il bersaglio ha finito la sua mossa, dal canyon. La mira cala di 4 punti percentuali per ogni punto di velocità del bersaglio oltre 4 e di 8 per ogni corsia che lo separa dalla parete più vicina; ogni punto di scudo la riduce di 40. Un colpo a segno fa mezzo danno. Non si può mirare a chi è invisibile; se il bersaglio ha l'esca a 2 punti, il colpo va all'esca."],
-	"mi": ["Una mina sulle caselle che ti lasci dietro.", "Due mine.",
+	"sn": ["Spara alla navetta scelta, mira 55%.", "Mira 80%.", "Mira 95%; il colpo fa un danno intero.",
+		"Il bersaglio si sceglie con i pulsanti «su …» che compaiono sotto il gadget. Il colpo parte quando il bersaglio ha finito la sua mossa, dal canyon. La mira cala di 4 punti percentuali per ogni punto di velocità del bersaglio oltre 4 e di 8 per ogni corsia che lo separa dalla parete più vicina; ogni punto di scudo la riduce di 40. Un colpo a segno fa mezzo danno (un danno intero con 3 punti). Non si può mirare a chi è invisibile; se il bersaglio ha l'esca a 2 punti, il colpo va all'esca."],
+	"mi": ["Una mina sulle caselle che ti lasci dietro.", "Due mine.", "Tre mine.",
 		"Chi ci passa sopra prende mezzo danno (tu no). Restano in pista finché qualcuno non ci passa. Sono segrete: le vedi tu, per le tue, e chi ha il radar. Colpiscono anche chi è invisibile; il salto gravitazionale a 2 punti le scavalca."],
-	"ms": ["Missile guidato dritto davanti, nella tua corsia: gittata 7 caselle.", "Gittata 10 caselle.",
-		"Parte a fine mossa e colpisce la prima navetta visibile che incontra: mezzo danno. Lo scudo lo ferma solo il 20% (1 punto) o il 40% (2 punti) delle volte; le CME lo deviano o lo fanno esplodere; l'esca lo assorbe."],
-	"em": ["A fine mossa spegne scudo, CME, radar, esca e ancora delle navette entro 1 casella.", "Entro 2 caselle.",
+	"ms": ["Missile guidato dritto davanti, nella tua corsia: gittata 7 caselle.", "Gittata 10 caselle.", "Gittata 13 caselle.",
+		"Parte a fine mossa e colpisce la prima navetta visibile che incontra: mezzo danno. Lo scudo lo ferma solo il 20% (1 punto), il 40% (2) o il 60% (3) delle volte; le CME lo deviano o lo fanno esplodere; l'esca lo assorbe."],
+	"em": ["A fine mossa spegne scudo, CME, radar, esca e ancora delle navette entro 1 casella.", "Entro 2 caselle.", "Entro 3 caselle.",
 		"Vale per il resto del turno e colpisce davanti, dietro e di lato. Appare un'onda elettrica e la scritta «IMPULSO EMP»."],
-	"sc": ["Le ultime 2 caselle che ti lasci dietro diventano sabbia.", "Le ultime 4 caselle.",
+	"sc": ["Le ultime 2 caselle che ti lasci dietro diventano sabbia.", "Le ultime 4 caselle.", "Le ultime 6 caselle.",
 		"Entrare in una casella di sabbia costa 2 punti di movimento invece di 1; la prima navetta che ci passa la spazza via."],
-	"si": ["Appena tutti hanno scelto, ruba 1 punto gadget alla navetta più vicina.", "Ruba 3 punti gadget.",
+	"si": ["Appena tutti hanno scelto, ruba 1 punto gadget alla navetta più vicina.", "Ruba 3 punti gadget.", "Ruba 5 punti gadget.",
 		"Vale per la navetta più vicina, davanti o dietro, entro 6 passi. Il bottino si aggiunge alla tua scorta: compare la scritta «SIFONE +n»."],
-	"sh": ["Bolla azzurra: toglie il 40% alla mira dei cecchini; ferma i missili il 20% delle volte.", "Toglie l'80%; ferma i missili il 40% delle volte.",
+	"sh": ["Bolla azzurra: toglie il 40% alla mira dei cecchini; ferma i missili il 20% delle volte.", "Toglie l'80%; ferma i missili il 40% delle volte.", "Toglie tutta la mira dei cecchini; ferma i missili il 60% delle volte.",
 		"Si accende quando la navetta parte (prima lo vedi solo tu) e dura per tutto il turno. Contro i missili, che arrivano da dietro, protegge meno che contro i cecchini."],
-	"ra": ["Vedi le mine fino a 12 caselle davanti a te.", "Fino a 24 caselle.",
+	"ra": ["Vedi le mine fino a 12 caselle davanti a te.", "Fino a 24 caselle.", "Fino a 36 caselle.",
 		"Vedi anche le 3 caselle appena dietro. La rotta evita le mine quando può. A inizio turno un'onda verde parte dalla navetta e una scritta dice quante mine ha trovato."],
-	"cm": ["Il missile in arrivo cambia corsia.", "Il missile esplode.",
+	"cm": ["Il missile in arrivo cambia corsia.", "Il missile esplode.", "Il missile esplode e fa mezzo danno a chi l'ha sparato.",
 		"Con 1 punto va verso un'altra navetta nelle corsie accanto, se ce n'è una a tiro (e può colpirla); altrimenti il lato è a caso."],
-	"iv": ["Sparisci alla vista degli altri per questo turno.", "Anche per il turno seguente.",
+	"iv": ["Sparisci alla vista degli altri per questo turno.", "Anche per il turno seguente.", "Anche per i due turni seguenti.",
 		"Tu ti vedi come una sagoma olografica azzurra. Cecchini, missili, arpione e blast non ti trovano, ma tu puoi continuare a sganciare mine e a sparare. Le mine colpiscono anche chi è invisibile."],
-	"ec": ["Un tuo doppio olografico: il primo missile che ti arriva colpisce l'esca.", "Anche i cecchini sparano all'esca.",
+	"ec": ["Un tuo doppio olografico: il primo missile che ti arriva colpisce l'esca.", "Anche i cecchini sparano all'esca.", "L'esca regge due missili.",
 		"Quando l'esca viene colpita compare la scritta «ESCA COLPITA»; l'impulso EMP la spegne."],
-	"nb": ["A fine mossa riparano mezzo danno.", "Riparano un danno intero.",
+	"nb": ["A fine mossa riparano mezzo danno.", "Riparano un danno intero.", "Riparano un danno e mezzo.",
 		"Compare la scritta «NANOBOT: RIPARATA». Non si può riparare più dei danni che si hanno."],
-	"an": ["Per questo turno arpione e blast ionico non ti spostano.", "(un solo livello)",
-		"Costa 1 punto e ha un solo tasto. Compare la scritta «ANCORATA». L'impulso EMP la spegne."],
-	"bo": ["+1 alla velocità di questa mossa.", "+2.",
+	"an": ["Per questo turno arpione e blast ionico non ti spostano.", "Anche il sifone ionico non ti ruba punti.", "Anche l'impulso EMP non spegne le tue difese.",
+		"Compare la scritta «ANCORATA». L'impulso EMP la spegne, a meno che tu non spenda 3 punti."],
+	"bo": ["+1 alla velocità di questa mossa.", "+2.", "+3.",
 		"Conta anche per i limiti delle curve: attenzione a non esagerare."],
-	"ho": ["Tira indietro di 1 casella la navetta più vicina davanti a te.", "Di 2 caselle.",
+	"ho": ["Tira indietro di 1 casella la navetta più vicina davanti a te.", "Di 2 caselle.", "Di 3 caselle.",
 		"Vale subito, appena tutti hanno scelto i gadget: si vede l'arpione partire, agganciare e tirare. Cerca davanti a te fino a 6 passi (non le navette di fianco) e funziona solo se dietro di lei c'è posto."],
-	"bl": ["Onda dalla tua casella: spinge di una corsia lontano da te le navette entro 1 casella.", "Entro 2 caselle.",
-		"Vale a fine mossa, davanti, dietro e di lato; chi è nella tua corsia va verso il bordo più vicino. Chi sbatte contro il bordo prende mezzo danno; se la casella accanto è occupata resta dov'è."],
-	"st": ["+1 al limite delle curve in questa mossa.", "+2.",
+	"bl": ["Onda dalla tua casella: spinge di una corsia lontano da te le navette entro 1 casella.", "Entro 2 caselle.", "Entro 3 caselle.",
+		"Vale a fine turno, dopo che tutti hanno mosso, davanti, dietro e di lato; chi è nella tua corsia va verso il bordo più vicino. Chi sbatte contro il bordo prende mezzo danno; se la casella accanto è occupata resta dov'è."],
+	"st": ["+1 al limite delle curve in questa mossa.", "+2.", "+3.",
 		"Si somma al limite scritto nel cerchio rosso, ma non cambia la velocità."],
-	"sa": ["In questa mossa scavalchi le altre navette.", "Scavalchi anche le mine.",
+	"sa": ["In questa mossa scavalchi le altre navette.", "Scavalchi anche le mine.", "In più la sabbia non ti rallenta.",
 		"Puoi attraversare le caselle occupate, ma non fermarti su una già occupata."],
 }
 
@@ -199,15 +199,17 @@ func _ui() -> void:
 	_shot("res://assets/rules/ui_gadget.webp", 590.0 / 800.0, [
 		["Punti rimasti", "I punti gadget che ti restano, in grande, con il nome della navetta (se non è quella di serie)."],
 		["Conto alla rovescia", "I secondi che restano per scegliere; allo scadere vale la scelta fatta fin lì."],
-		["Livello 1", "Ogni gadget ha due tasti col suo token: il numero è il livello, cioè quanti punti spendi. Se ne accende al massimo uno; toccando quello acceso si spegne. I gadget sono in tre gruppi: Attacchi, Difese, Movimento."],
-		["Livello 2", "Costa 2 punti e ha l'effetto più forte (gittata, mira o durata maggiori)."],
+		["Token e livello", "Ogni gadget ha un solo token con il suo numero: il numero è il livello, cioè quanti punti spendi. A ogni tocco sale di uno: 1, 2, 3 e dopo il 3 torna a 0 (spento). Se i punti non bastano per il livello dopo, torna a 0. I gadget stanno in tre gruppi, due per riga: Attacchi, Difese, Movimento."],
+		["Livelli 1, 2 e 3", "Costano 1, 2 e 3 punti: più punti, effetto più forte (gittata, mira, durata o raggio maggiori)."],
 		["Bersaglio del cecchino", "Col cecchino acceso compaiono i pulsanti «su …», uno per navetta: scegli chi colpire."],
 		["Azzera e Conferma", "[b]Azzera[/b] toglie tutte le scelte; [b]Conferma[/b] chiude la tua scelta (anche senza gadget)."],
 	])
 	_h("Gli effetti in pista")
 	_t("I gadget si scoprono quando agiscono: raggi, esplosioni, bolle, onde e scritte sopra le navette («ESCA COLPITA», «ANCORATA», «NANOBOT: RIPARATA»…). Le mine sono segrete: le vedi solo se sono tue o se hai il radar.")
 	_h("Replay e risultati")
-	_t("A fine gara il tasto [b]Classifica[/b] mostra posizione, turni, danni e navetta di ognuno; da lì si rivede la gara. Il replay muove tutte le navette insieme, con gli effetti nel punto giusto. Comandi: [b]Pausa[/b]/[b]Riprendi[/b], [b]Velocità ×n[/b] e [b]Esci dal replay[/b].")
+	_t("A fine gara il tasto [b]Classifica[/b] mostra posizione, turni, danni e navetta di ognuno; da lì si rivede la gara. Il replay è a tutto schermo e muove tutte le navette insieme, con gli effetti nel punto giusto. In alto c'è la barra con il turno e l'avanzamento; a destra i tasti [b]Segui[/b], [b]Cockpit[/b], [b]Pausa[/b]/[b]Riprendi[/b], [b]Velocità ×n[/b] e [b]Esci dal replay[/b].")
+	_h("Vista dal cockpit")
+	_t("Il tasto [b]Cockpit[/b] (in alto, e nella barra del replay) mette la telecamera nell'abitacolo della tua navetta, in prima persona: vedi la pista davanti, i due motori e le altre navette che superi, dentro la cornice dell'abitacolo con il nome della navetta. Nel replay ogni tocco passa alla navetta successiva e infine torna alla vista normale. Mentre scegli carte, gadget e destinazioni la vista torna da sola quella dall'alto.")
 
 ## Schermata di gioco con i numeri e, accanto, la spiegazione di ognuno.
 func _shot(path: String, aspect: float, legend: Array) -> void:
@@ -291,9 +293,9 @@ func _gadgets() -> void:
 	_h("Punti gadget")
 	_t("""[b]La scorta.[/b] A inizio gara ogni navetta riceve una scorta di punti che dipende dalla lunghezza della pista (un punto ogni %d passi dalla partenza al traguardo, da 6 a 12), più o meno quelli della batteria scelta in officina. Non se ne ricevono altri: ogni punto speso è perso.
 
-[b]La scelta segreta.[/b] All'inizio di ogni turno, prima di muovere, ognuno decide in segreto quali gadget usare, con [b]1 o 2 punti[/b] ciascuno, entro il tempo scelto nel menu (20, 30 o 60 secondi, o senza limite). Poi si muove come al solito e i gadget si scoprono quando agiscono. La navetta «Di serie» ha i 10 gadget originali; con le navette dell'officina puoi usare solo quelli che hai montato.
+[b]La scelta segreta.[/b] All'inizio di ogni turno, prima di muovere, ognuno decide in segreto quali gadget usare, con [b]1, 2 o 3 punti[/b] ciascuno, entro il tempo scelto nel menu (20, 30 o 60 secondi, o senza limite). Poi si muove come al solito e i gadget si scoprono quando agiscono. La navetta «Di serie» ha i 10 gadget originali; con le navette dell'officina puoi usare solo quelli che hai montato.
 
-[b]Mezzi danni.[/b] Tutti i gadget fanno mezzo danno: ne servono due per un danno intero. Chi è invisibile non si può colpire con cecchini, missili, arpione e blast; le mine invece colpiscono tutti.""" % int(SledGame.BUDGET_DIV))
+[b]Il Blast ionico[/b] agisce a fine turno, dopo che tutti hanno mosso. [b]Mezzi danni.[/b] I gadget fanno mezzo danno (ne servono due per un danno intero); solo il cecchino a 3 punti fa un danno intero. Chi è invisibile non si può colpire con cecchini, missili, arpione e blast; le mine invece colpiscono tutti.""" % int(SledGame.BUDGET_DIV))
 	var cols := {"Attacchi": Color("ff6a5a"), "Difese": Color("4fb8ff"), "Movimento": Color("e8b030")}
 	for cat in SledGame.CATEGORIES:
 		_h(String(cat).to_upper())
@@ -330,9 +332,9 @@ func _gadget_card(k: String, col: Color) -> PanelContainer:
 	nm.autowrap_mode = TextServer.AUTOWRAP_OFF
 	v.add_child(nm)
 	var lv := "[b]1 punto:[/b] %s" % d[0]
-	if SledGame.max_level(k) > 1:
-		lv += "\n[b]2 punti:[/b] %s" % d[1]
-	var r: RichTextLabel = main._rule_text(lv + "\n[color=#94a9c0]%s[/color]" % d[2])
+	lv += "\n[b]2 punti:[/b] %s" % d[1]
+	lv += "\n[b]3 punti:[/b] %s" % d[2]
+	var r: RichTextLabel = main._rule_text(lv + "\n[color=#94a9c0]%s[/color]" % d[3])
 	v.add_child(r)
 	return pc
 

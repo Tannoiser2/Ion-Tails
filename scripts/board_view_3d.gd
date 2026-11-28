@@ -14,6 +14,8 @@ var preview: Array = []      # anteprima dei percorsi: {path, from, end, dents, 
 var slot_markers: Array = []
 var current_id := -1
 var follow := true
+var cockpit_id := -1         # >= 0: vista in prima persona dalla navetta con questo id
+var _cockpit_on := false
 var hud_top := 0.0
 var hud_bottom := 0.0
 var hud_right := 0.0
@@ -778,11 +780,46 @@ func _process(delta: float) -> void:
 			ring.position = node.position + Vector3(0, 0.01, 0)
 			var s := 1.0 + sin(_t * 4.0) * 0.06
 			ring.scale = Vector3(s, 0.3, s)
+	_cockpit_update()
 	if _marks:
 		var ps := 1.0 + sin(_t * 5.0) * 0.07
 		for ch in _marks.get_children():
 			if ch.has_meta("pulse"):
 				ch.scale = Vector3(ps, 0.3, ps)
+
+## Vista dal cockpit: la telecamera sta nell'abitacolo della navetta scelta, guarda avanti lungo
+## la pista (si vedono i due motori davanti) e la segue mentre si muove.
+func _cockpit_update() -> void:
+	var node: TeamModel = null
+	if cockpit_id >= 0 and game != null and _teams.has(cockpit_id):
+		var p = game.players[cockpit_id] if cockpit_id < game.players.size() else null
+		if p != null and not p.wrecked and p.cell >= 0:
+			node = _teams[cockpit_id]["node"]
+	if node == null:
+		if _cockpit_on:
+			_cockpit_on = false
+			cam.fov = 50.0
+			cam.near = 0.05
+			for id in _teams:
+				(_teams[id]["label"] as Label3D).visible = true
+				(_teams[id]["ring"] as MeshInstance3D).visible = true
+		return
+	_cockpit_on = true
+	cam.fov = 74.0
+	cam.near = 0.02
+	var vs := get_viewport().get_visible_rect().size
+	var wh := 2.0 * tan(deg_to_rad(cam.fov) * 0.5)
+	cam.h_offset = hud_right * 0.5 / maxf(vs.y, 1.0) * wh
+	cam.v_offset = -(hud_bottom - hud_top) * 0.5 / maxf(vs.y, 1.0) * wh
+	var ry := node.rotation.y
+	var fwd := Vector3(-sin(ry), 0, -cos(ry))
+	var up_tilt: float = tan(node.slope) * 2.0
+	cam.position = node.position - fwd * 0.12 + Vector3.UP * 0.34
+	cam.look_at(cam.position + fwd * 2.0 + Vector3(0, up_tilt - 0.30, 0), Vector3.UP)
+	# niente numeri e anelli sospesi davanti agli occhi
+	for id in _teams:
+		(_teams[id]["label"] as Label3D).visible = false
+		(_teams[id]["ring"] as MeshInstance3D).visible = false
 
 # ---------- input ----------
 func _screen_to_world(pos: Vector2) -> Vector2:
