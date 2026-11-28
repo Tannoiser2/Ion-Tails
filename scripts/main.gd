@@ -2463,6 +2463,7 @@ func start_replay() -> void:
 				board.replay[mv["pid"]]["pos"] = pos
 				board.replay[mv["pid"]]["dir"] = _facing(int(mv["path"][k - 1]), int(mv["path"][k]), u, dv)
 				board.replay[mv["pid"]]["run"] = 1.0
+				board.replay[mv["pid"]]["lift"] = BoardView3D.JUMP_H * _jump_curve(f) if _mv_jumps(mv) else 0.0
 		# fine del giro: urti, massi travolti, posizioni, danni, distruzioni
 		for mv in moves:
 			_play_fx(mv.get("fx", {}))
@@ -2707,6 +2708,16 @@ func _submit_move(pend: Array, o: Dictionary) -> void:
 		return
 	_do_act(_move_act(pend, o), o)
 
+## Il salto gravitazionale solleva la navetta: sale, resta in alto e riatterra a fine mossa.
+func _jump_curve(f: float) -> float:
+	return smoothstep(0.0, 0.2, f) * (1.0 - smoothstep(0.8, 1.0, f))
+
+func _mv_jumps(mv: Dictionary) -> bool:
+	for g in mv.get("gfx", []):
+		if String(g.get("k", "")) == "jump":
+			return true
+	return false
+
 ## Movimento fluido lungo i percorsi, senza soste fra una casella e l'altra.
 ## items: [{p, full: [partenza, ...caselle], n, sap}]: la navetta raggiunge full[k] al tempo k/n
 ## della durata (con n maggiore delle caselle fatte si ferma prima e aspetta).
@@ -2743,7 +2754,8 @@ func _drive(items: Array, dur: float, follow: bool) -> void:
 				var b: Vector3 = pts[k + 1]
 				var dv := b - a
 				var fd := _facing(int(it["full"][k]), int(it["full"][k + 1]), u, dv)
-				board.replay[p.id] = {"pos": a.lerp(b, u), "dir": fd, "run": 1.0 if x < float(kmax) else 0.0}
+				board.replay[p.id] = {"pos": a.lerp(b, u), "dir": fd, "run": 1.0 if x < float(kmax) else 0.0,
+					"lift": BoardView3D.JUMP_H * _jump_curve(f) if game.level(p.al, "sa") > 0 else 0.0}
 				var reach := int(floor(x + 0.0001))
 				while int(it["last"]) < reach:
 					it["last"] = int(it["last"]) + 1

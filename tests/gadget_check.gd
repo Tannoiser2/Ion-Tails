@@ -16,7 +16,7 @@ func _init() -> void:
 	if not g.invisible(me): print("ERRORE invisibilità"); ok = false
 	# mina altrui 8 passi davanti: il radar la vede
 	var t: int = me.cell
-	for i in 8:
+	for i in 5:
 		t = int(c.cells[t]["fwd"][0])
 	g.mines[t] = g.players[1].id
 	if not g.sees_mine(me, t): print("ERRORE radar"); ok = false
@@ -116,9 +116,10 @@ func _init() -> void:
 	a.al = {"si": 2}
 	a.energy = 0
 	b.energy = 5
+	b.cell = g._straight(a.cell)
 	var sp := g.apply_siphons()
 	print("sifone: ", a.energy, " ", b.energy)
-	if a.energy != 3 or b.energy != 2: print("ERRORE sifone"); ok = false
+	if a.energy != 2 or b.energy != 3: print("ERRORE sifone"); ok = false
 	# EMP: spegne lo scudo di chi è vicino
 	a.al = {"em": 1}
 	b.cell = g._straight(lane)
@@ -136,8 +137,13 @@ func _init() -> void:
 	var f0: int = g.fresh.size()
 	g._gadgets_after_move(a, o6, [])
 	print("scia: ", g.fresh.size() - f0)
-	if g.fresh.size() - f0 != 2: print("ERRORE scia"); ok = false
+	if g.fresh.size() - f0 != 1: print("ERRORE scia"); ok = false
 	for t6 in p6: g.fresh.erase(t6)
+	a.al = {"sc": 3}
+	var f1: int = g.fresh.size()
+	g._gadgets_after_move(a, o6, [])
+	print("scia a cono 3: ", g.fresh.size() - f1)
+	if g.fresh.size() - f1 < 5: print("ERRORE cono"); ok = false
 	g.fresh.erase(lane)
 	# nanobot
 	a.cell = lane

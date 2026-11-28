@@ -81,17 +81,17 @@ const MAX_LEVEL := 3
 const GADGETS := {
 	"sn": ["Cecchino", "Attacchi", "spara alla navetta scelta quando finisce la mossa (mira 55% con 1 punto, 80% con 2, 95% con 3); sbaglia più spesso se il bersaglio va veloce o sta lontano dalle pareti. Mezzo danno; con 3 punti il colpo fa un danno intero"],
 	"mi": ["Mine", "Attacchi", "una mina (1 punto), due (2) o tre (3) sulle caselle che ti lasci dietro: chi ci passa prende mezzo danno"],
-	"ms": ["Missile", "Attacchi", "a fine mossa spara dritto davanti nella tua corsia: gittata 7 caselle (1 punto), 10 (2) o 13 (3). Mezzo danno"],
+	"ms": ["Missile", "Attacchi", "a fine mossa spara dritto davanti nella tua corsia: gittata 5 caselle (1 punto), 7 (2) o 10 (3). Mezzo danno"],
 	"sh": ["Scudo", "Difese", "toglie il 40% (1 punto), l'80% (2) o tutta (3) la mira dei cecchini; i missili da dietro li ferma il 20%, 40% o 60% delle volte"],
-	"ra": ["Radar", "Difese", "rivela le mine fino a 12 caselle davanti a te (1 punto), 24 (2) o 36 (3), e quelle appena dietro"],
-	"cm": ["CME", "Difese", "contromisure contro i missili: con 1 punto il missile cambia corsia, verso un'altra navetta se ce n'è una a tiro, altrimenti a caso; con 2 esplode; con 3 esplode e fa mezzo danno a chi l'ha sparato"],
+	"ra": ["Radar", "Difese", "rivela le mine fino a 6 caselle davanti a te (1 punto), 12 (2) o 24 (3), e quelle appena dietro; vede anche le navette invisibili in quel raggio"],
+	"cm": ["CME", "Difese", "contromisure contro i missili: con 1 punto il missile cambia di una corsia (verso un'altra navetta se ce n'è una a tiro, altrimenti a caso); con 2 di al massimo due corsie; con 3 esplode e fa mezzo danno a chi l'ha sparato"],
 	"iv": ["Invisibilità", "Difese", "sparisci alla vista degli altri per 1, 2 o 3 turni (come i punti spesi): cecchini, missili, arpione e blast non ti trovano, ma tu puoi continuare a sganciare mine e sparare"],
-	"bo": ["Postbruciatore", "Movimento", "+1, +2 o +3 alla velocità di questa mossa (come i punti spesi); conta anche per i limiti delle curve"],
+	"bo": ["Postbruciatore", "Movimento", "+2 alla velocità di questa mossa (1 punto), +3 (2) o +4 (3); conta anche per i limiti delle curve"],
 	"ho": ["Arpione", "Movimento", "appena tutti hanno scelto, tira subito indietro di 1, 2 o 3 caselle (come i punti spesi) la navetta più vicina davanti a te (fino a 6 passi)"],
 	"bl": ["Blast ionico", "Movimento", "a fine turno, dopo che tutti hanno mosso, un'onda dalla tua casella spinge di una corsia, lontano da te, tutte le navette entro 1 casella (1 punto), 2 (2) o 3 (3); chi sbatte contro il bordo prende mezzo danno"],
 	"em": ["Impulso EMP", "Attacchi", "a fine mossa spegne per il resto del turno scudo, CME, radar, esca e ancora delle navette entro 1 casella (1 punto), 2 (2) o 3 (3)"],
-	"sc": ["Scia di sabbia", "Attacchi", "le ultime 2 caselle (1 punto), 4 (2) o 6 (3) che ti lasci dietro diventano sabbia: costa 2 punti di velocità entrarci"],
-	"si": ["Sifone ionico", "Attacchi", "appena tutti hanno scelto, ruba 1 punto gadget (1 punto), 3 (2) o 5 (3) alla navetta più vicina, davanti o dietro, entro 6 passi"],
+	"sc": ["Scia di sabbia", "Attacchi", "dietro di te resta sabbia a cono (costa 2 punti di velocità entrarci): 1 punto = la casella dietro; 2 = le prime 2 caselle; 3 = le prime 3. Il cono si allarga di una corsia per lato a ogni casella"],
+	"si": ["Sifone ionico", "Attacchi", "appena tutti hanno scelto, ruba 1 punto gadget (1 punto), 2 (2) o 3 (3) a ciascuna navetta adiacente alla tua (anche in diagonale, davanti o dietro) e li prende per te"],
 	"ec": ["Esca olografica", "Difese", "un tuo doppio olografico: il primo missile che ti arriva colpisce l'esca (1 punto); con 2 punti anche i cecchini mirano all'esca; con 3 l'esca regge due missili"],
 	"nb": ["Nanobot", "Difese", "a fine mossa riparano mezzo danno (1 punto), un danno intero (2) o un danno e mezzo (3)"],
 	"an": ["Ancora magnetica", "Difese", "per questo turno arpione e blast ionico non ti spostano (1 punto); con 2 punti il sifone non ti ruba punti; con 3 l'EMP non spegne le tue difese"],
@@ -1078,6 +1078,15 @@ static func max_level(k: String) -> int:
 func invisible(p: Player) -> bool:
 	return p.invis_until >= round_n and not p.wrecked
 
+## p vede q? Gli invisibili si vedono solo col radar, entro il suo raggio.
+func can_see(p: Player, q: Player) -> bool:
+	if not invisible(q):
+		return true
+	var lv := level(p.al, "ra")
+	if lv <= 0 or p.cell < 0 or q.cell < 0:
+		return false
+	return abs(int(cell(p.cell)["togo"]) - int(cell(q.cell)["togo"])) <= int(RADAR_RANGES[clampi(lv, 1, 3) - 1])
+
 ## Punti richiesti da una scelta.
 static func alloc_cost(a: Dictionary) -> int:
 	var c := 0
@@ -1162,23 +1171,20 @@ func apply_siphons() -> Array:
 		var lv := level(p.al, "si")
 		if lv <= 0 or not racing(p) or p.cell < 0:
 			continue
-		var my := int(cell(p.cell)["togo"])
-		var best: Player = null
-		var bd := 999
+		var near1 := _near_cells(p.cell, 1)
+		var found := false
 		for q in _on_track(p):
-			if q.finish_round != 0 or invisible(q):
+			if q.finish_round != 0 or not can_see(p, q) or not near1.has(q.cell):
 				continue
-			var d: int = abs(my - int(cell(q.cell)["togo"]))
-			if d <= HOOK_RANGE and d < bd and q.energy > 0 and level(q.al, "an") < 2:
-				bd = d
-				best = q
-		if best == null:
+			if q.energy <= 0 or level(q.al, "an") >= 2:
+				continue
+			var n: int = min(q.energy, clampi(lv, 1, 3))
+			q.energy -= n
+			p.energy += n
+			out.append({"by": p, "to": q, "n": n})
+			found = true
+		if not found:
 			out.append({"by": p, "to": null, "n": 0})
-			continue
-		var n: int = min(best.energy, [1, 3, 5][clampi(lv, 1, 3) - 1])
-		best.energy -= n
-		p.energy += n
-		out.append({"by": p, "to": best, "n": n})
 	return out
 
 ## Altre navette in pista (non distrutte).
@@ -1197,7 +1203,7 @@ func _ahead(p: Player, from_cell: int, rng_max: int, min_d := 0) -> Player:
 	var best: Player = null
 	var bd := 999
 	for q in _on_track(p):
-		if q.finish_round != 0 or invisible(q):
+		if q.finish_round != 0 or not can_see(p, q):
 			continue
 		var d: int = my_togo - int(cell(q.cell)["togo"])
 		if d >= min_d and d <= rng_max and d < bd and q.cell != from_cell:
@@ -1206,7 +1212,9 @@ func _ahead(p: Player, from_cell: int, rng_max: int, min_d := 0) -> Player:
 	return best
 
 const HOOK_RANGE := 6
-const RADAR_RANGE := 12
+const RADAR_RANGES := [6, 12, 24]
+const BOOST_VALUES := [2, 3, 4]
+const MISSILE_RANGES := [5, 7, 10]
 func hook_target(p: Player) -> Player:
 	return _ahead(p, p.cell, HOOK_RANGE, 1)
 
@@ -1214,7 +1222,8 @@ func hook_target(p: Player) -> Player:
 func speed_extra(p: Player) -> int:
 	if not energy_on:
 		return 0
-	return level(p.al, "bo")
+	var bl := level(p.al, "bo")
+	return int(BOOST_VALUES[clampi(bl, 1, 3) - 1]) if bl > 0 else 0
 
 ## Mine viste da p: le proprie sempre, le altre col radar nei settori coperti.
 func sees_mine(p: Player, cell_id: int) -> bool:
@@ -1228,7 +1237,7 @@ func sees_mine(p: Player, cell_id: int) -> bool:
 	# raggio misurato in passi verso il traguardo dalla posizione a inizio turno
 	var t0 := int(p.al.get("ra0", 0))
 	var tm := int(cell(cell_id)["togo"])
-	return tm <= t0 + 3 and tm >= t0 - RADAR_RANGE * lv
+	return tm <= t0 + 3 and tm >= t0 - int(RADAR_RANGES[clampi(lv, 1, 3) - 1])
 
 ## Corsie fra la casella e il bordo più vicino (0 = sul bordo), e il lato del bordo (-1 sx, 1 dx).
 func edge_info(cell_id: int) -> Array:
@@ -1276,7 +1285,7 @@ func _missile(p: Player, from_cell: int, range_n: int, msgs: Array) -> Dictionar
 		if q.finish_round == 0:
 			occ[q.cell] = q
 	for q in occ.values():
-		if invisible(q):
+		if not can_see(p, q):
 			occ.erase(q.cell)
 	var deflected := 0
 	var defl := []            # [indice della casella, id] delle deviazioni (per l'animazione)
@@ -1295,13 +1304,13 @@ func _missile(p: Player, from_cell: int, range_n: int, msgs: Array) -> Dictionar
 				msgs.append("il missile colpisce l'esca olografica di %s" % q.name)
 				return {"cells": cells, "res": "decoy", "pid": q.id, "defl": defl}
 			var cm := level(q.al, "cm")
-			if cm >= 2:
+			if cm >= 3:
 				msgs.append("le CME di %s fanno esplodere il missile" % q.name)
-				if cm >= 3 and not p.wrecked:
+				if not p.wrecked:
 					add_half_dent(p)
 					msgs.append("l'esplosione investe %s (mezzo danno)" % p.name)
 				return {"cells": cells, "res": "boom", "pid": q.id, "defl": defl}
-			if cm == 1 and deflected < 2:
+			if cm >= 1 and deflected < cm:
 				deflected += 1
 				var s2 := _deflect_side(c, left, occ, q)
 				msgs.append("le CME di %s deviano il missile" % q.name)
@@ -1405,7 +1414,7 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 	var halves := 0          # i gadget fanno mezzi danni (due mezzi = un danno)
 	var bo := level(p.al, "bo")
 	if bo > 0 and not path.is_empty():
-		msgs.append("postbruciatore (+%d)" % bo)
+		msgs.append("postbruciatore (+%d)" % int(BOOST_VALUES[clampi(bo, 1, 3) - 1]))
 		gfx.append({"k": "boost", "pid": p.id, "lv": bo})
 	if p.al.has("hot"):
 		gfx.append({"k": "hook", "pid": p.id, "to": int(p.al["hot"]), "lv": int(p.al.get("hon", level(p.al, "ho")))})
@@ -1447,7 +1456,7 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 	for q in players:
 		if q == p or level(q.al, "sn") <= 0 or int(q.al.get("snt", -1)) != p.id:
 			continue
-		if invisible(p):
+		if not can_see(q, p):
 			msgs.append("il cecchino di %s non la trova: è invisibile" % q.name)
 			gfx.append({"k": "laser", "by": q.id, "pid": p.id, "res": "invisible"})
 			continue
@@ -1470,7 +1479,7 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 	# missile dritto davanti
 	var ms := level(p.al, "ms")
 	if ms > 0:
-		var r := _missile(p, end, 4 + 3 * ms, msgs)
+		var r := _missile(p, end, int(MISSILE_RANGES[clampi(ms, 1, 3) - 1]), msgs)
 		r["k"] = "missile"
 		r["by"] = p.id
 		gfx.append(r)
@@ -1499,12 +1508,21 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 		if from >= 0:
 			trail.append(from)
 		var nsand := 0
-		for t in trail:
-			if nsand >= 2 * sc:
-				break
-			if not fresh.has(t):
-				fresh[t] = true
-				nsand += 1
+		# cono: la casella a distanza d dietro di te e d-1 corsie per lato
+		for di in mini(sc, trail.size()):
+			var t: int = int(trail[di])
+			var cone := [t]
+			for side in ["side_l", "side_r"]:
+				var x := t
+				for _w in di:
+					x = int(cell(x).get(side, -1))
+					if x < 0:
+						break
+					cone.append(x)
+			for cx in cone:
+				if not fresh.has(cx):
+					fresh[cx] = true
+					nsand += 1
 		if nsand > 0:
 			msgs.append("lascia una scia di sabbia (%d caselle)" % nsand)
 			gfx.append({"k": "sand", "pid": p.id})
@@ -1512,6 +1530,7 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 		gfx.append({"k": "pop", "pid": p.id, "t": "STABILIZZATORI +%d" % level(p.al, "st"), "c": "good"})
 	if level(p.al, "sa") > 0 and not path.is_empty():
 		gfx.append({"k": "pop", "pid": p.id, "t": "SALTO GRAVITAZIONALE", "c": "good"})
+		gfx.append({"k": "jump", "pid": p.id})
 	if halves > 0:
 		o["ghalf"] = halves
 	o["gfx"] = gfx
@@ -1533,7 +1552,7 @@ func apply_round_blasts() -> Array:
 		var near := _near_cells(end, bl)
 		var hit := []
 		for q in _on_track(p):
-			if q.finish_round == 0 and not invisible(q) and near.has(q.cell):
+			if q.finish_round == 0 and can_see(p, q) and near.has(q.cell):
 				hit.append(q)
 		if hit.is_empty():
 			msgs.append("il blast ionico non trova nessuno")
@@ -1649,7 +1668,7 @@ func ai_alloc(p: Player) -> Dictionary:
 	for x in vis_ahead:
 		var q: Player = x[0]
 		var dl: float = absf(float(cell(q.cell).get("lat", 0.0)) - my_lat)
-		if int(x[1]) >= 2 and int(x[1]) <= 12 and dl < lane * 0.6:
+		if int(x[1]) >= 2 and int(x[1]) <= 10 and dl < lane * 0.6:
 			ms_v = max(ms_v, 2.4 - 0.1 * float(x[1]))
 	if ms_v > 0.0:
 		opts.append(["ms", ms_v, 2 if ms_v < 1.6 else 1, -1])
@@ -1737,7 +1756,7 @@ func ai_alloc(p: Player) -> Dictionary:
 		opts.append(["sc", 0.8 + 0.3 * close_behind, 2 if close_behind > 1 else 1, -1])
 	# SIFONE: qualcuno vicino con molti punti
 	for q in _on_track(p):
-		if q.finish_round == 0 and q.energy >= 3 and abs(my_togo - int(cell(q.cell)["togo"])) <= HOOK_RANGE:
+		if q.finish_round == 0 and q.energy >= 3 and abs(my_togo - int(cell(q.cell)["togo"])) <= 1:
 			opts.append(["si", 1.0 + 0.05 * q.energy, 2 if q.energy >= 5 else 1, -1])
 			break
 	# SALTO: traffico davanti a breve distanza

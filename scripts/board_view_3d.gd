@@ -19,6 +19,7 @@ var _cockpit_on := false
 var hud_top := 0.0
 var hud_bottom := 0.0
 var hud_right := 0.0
+const JUMP_H := 0.16
 var replay := {}            # pid -> {pos: Vector3, dir: Vector2, run: float}
 ## Ion Tails: mine visibili a chi guarda, gadget del giro in vista (dopo la rivelazione)
 var mine_cells: Array = []
@@ -752,7 +753,7 @@ func _process(delta: float) -> void:
 			var node: TeamModel = t["node"]
 			if replay.has(p.id):
 				var rp: Dictionary = replay[p.id]
-				node.position = rp["pos"]
+				node.position = (rp["pos"] as Vector3) + Vector3(0, float(rp.get("lift", 0.0)), 0)
 				node.rotation.y = lerp_angle(node.rotation.y, -yaw_of(rp["dir"]), 1.0 - exp(-14.0 * delta))
 				node.run = move_toward(node.run, float(rp["run"]), delta * 5.0)
 				node.slope = _slope_under(node)
