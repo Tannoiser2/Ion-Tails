@@ -194,56 +194,78 @@ func _build() -> void:
 	add_child(acts)
 
 ## Riga di tre schede (scafo, motori o batteria): nome, costo e descrizione.
-func _part_row(parent: Control, title: String, key: String, opts: Array, cost_i: int, desc_i: int, def := 1) -> void:
-	parent.add_child(UIKit.heading(title))
+func _part_row(parent: Control, _title: String, key: String, opts: Array, _cost_i: int, _desc_i: int, def := 1) -> void:
+	# titolo e carte sono le immagini disegnate: assets/workshop/<chiave>_<n>.webp
+	var ht: Texture2D = load("res://assets/workshop/head_%s.webp" % key)
+	var hd := TextureRect.new()
+	hd.texture = ht
+	hd.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hd.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+	var hh := 30.0
+	hd.custom_minimum_size = Vector2(hh * ht.get_width() / ht.get_height(), hh)
+	hd.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(hd)
 	var row := GridContainer.new()
-	row.columns = opts.size() if (land or opts.size() <= 3) else 3
-	row.add_theme_constant_override("h_separation", 6)
-	row.add_theme_constant_override("v_separation", 6)
+	var ncol: int = opts.size()
+	row.columns = ncol
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("h_separation", 4)
+	row.add_theme_constant_override("v_separation", 4)
 	var cur := int(cfg.get(key, def))
+	var btns: Array = []
+	var asp := 2.0
 	for i in opts.size():
-		var o: Array = opts[i]
 		var on := i == cur
 		var trial := cfg.duplicate(true)
 		trial[key] = i
 		var ok := ShipBuild.cost(trial) <= ShipBuild.CREDITS
+		var tex: Texture2D = load("res://assets/workshop/%s_%d.webp" % [key, i])
+		if i == 0:
+			asp = float(tex.get_width()) / float(tex.get_height())
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(150 if opts.size() <= 3 else 110, (84 if land else 100) if opts.size() <= 3 else 100)
+		b.custom_minimum_size = Vector2(0, 60)
 		b.disabled = not on and not ok
-		_style_choice(b, on)
-		var v := VBoxContainer.new()
-		v.set_anchors_preset(Control.PRESET_FULL_RECT)
-		v.offset_left = 10
-		v.offset_right = -8
-		v.offset_top = 6
-		v.offset_bottom = -6
-		v.add_theme_constant_override("separation", 0)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_child(v)
-		var top := HBoxContainer.new()
-		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var nl := UIKit.label(String(o[0]), 18, UIKit.INK if not b.disabled else UIKit.MUTED)
-		nl.add_theme_font_override("font", UIKit.font(UIKit.F_BOLD))
-		nl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top.add_child(nl)
-		var c := int(o[cost_i])
-		var cl := UIKit.label("%d cr" % c if c > 0 else "gratis", 14, UIKit.ENERGY if on else UIKit.MUTED)
-		cl.autowrap_mode = TextServer.AUTOWRAP_OFF
-		cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		top.add_child(cl)
-		v.add_child(top)
-		var dl := UIKit.label(String(o[desc_i]), 13, UIKit.MUTED)
-		dl.custom_minimum_size = Vector2(120, 0)
-		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(dl)
+		b.tooltip_text = str(opts[i][0])
+		var empty := StyleBoxEmpty.new()
+		for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
+			b.add_theme_stylebox_override(sn, empty)
+		var t := TextureRect.new()
+		t.texture = tex
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.modulate = Color(1.1, 1.1, 1.1, 1) if on else (Color(0.5, 0.52, 0.58, 0.7) if b.disabled else Color(0.78, 0.8, 0.86, 1))
+		b.add_child(t)
+		if on:
+			# la carta scelta ha il bordo azzurro
+			var fr := Panel.new()
+			fr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			fr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0, 0, 0, 0)
+			sb.set_border_width_all(4)
+			sb.border_color = Color("22e6ff")
+			sb.set_corner_radius_all(14)
+			sb.shadow_color = Color(0.1, 0.85, 1.0, 0.45)
+			sb.shadow_size = 6
+			fr.add_theme_stylebox_override("panel", sb)
+			b.add_child(fr)
 		b.pressed.connect(func():
 			cfg[key] = i
 			_rebuild())
+		btns.append(b)
 		row.add_child(b)
+	# l'altezza segue la larghezza vera: le carte riempiono tutto lo spazio
+	row.resized.connect(func():
+		var w: float = row.size.x
+		if w < 50.0:
+			return
+		var th: float = ((w - 4.0 * (ncol - 1)) / ncol) / asp
+		for bb in btns:
+			if absf((bb as Button).custom_minimum_size.y - th) > 0.5:
+				(bb as Button).custom_minimum_size = Vector2(0, th))
 	parent.add_child(row)
 
 func _style_choice(b: Button, on: bool) -> void:
