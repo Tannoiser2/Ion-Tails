@@ -52,6 +52,8 @@ func _run() -> void:
 	main._refresh()
 	await wait(1.2)
 	await shot("04_energy_sel")
+	print("DBG vp ", main.get_viewport().get_visible_rect().size, " gh ", main._gadget_h(false,false))
+	_dump(main.bottom_box, 0)
 	main._energy_confirm()
 	await until(["cards"])
 	await wait(1.2)
@@ -113,3 +115,12 @@ func _run() -> void:
 	await wait(2.0)
 	await shot("13_gate")
 	quit()
+
+func _dump(n: Node, d: int) -> void:
+	if d > 6: return
+	for c in n.get_children():
+		if c is PanelContainer or c is GridContainer:
+			print("DBG ", "  ".repeat(d), c.get_class(), " pos ", c.get_global_rect().position, " size ", c.size, " min ", c.get_combined_minimum_size())
+		if c is Button and c.custom_minimum_size.y > 20:
+			print("DBG ", "  ".repeat(d), "btn ", c.get_global_rect(), " min ", c.custom_minimum_size)
+		_dump(c, d + 1)

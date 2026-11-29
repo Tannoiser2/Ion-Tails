@@ -4358,7 +4358,7 @@ func _gadget_h(big: bool, _compact: bool) -> float:
 		rows += int(ceil(n / 2.0))
 	if SledGame.level(en_draft, "sn") > 0:
 		rows += 1
-	var avail: float = vh - (700.0 if big else 340.0)
+	var avail: float = vh - (500.0 if big else 340.0)
 	return clampf(avail / maxf(1.0, float(rows)) - 4.0, 44.0 if big else 32.0, 96.0 if big else 80.0)
 
 ## Un solo token per gadget: ogni tocco alza di uno il livello (1, 2, 3) e dopo il 3 torna a 0.
@@ -4391,12 +4391,17 @@ func _gadget_row(k: String, left: int, big := false, compact := false) -> Contro
 	t.modulate = Color(1.12, 1.12, 1.12, 1) if on else (Color(0.4, 0.42, 0.48, 0.55) if b.disabled else Color(0.62, 0.65, 0.72, 1))
 	hb.add_child(t)
 	var n := _big(str(cur_lv), int(clampf(th * 0.8, 28.0, 64.0)), UIKit.ENERGY if on else (UIKit.MUTED if b.disabled else UIKit.INK))
-	n.custom_minimum_size = Vector2(nw, 0)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	n.size_flags_vertical = Control.SIZE_FILL
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(n)
+	# il numero sta in un riquadro di altezza fissa: la sua riga di testo non deve allargare la riga e spingere il token fuori dal box
+	var nh := Control.new()
+	nh.custom_minimum_size = Vector2(nw, th)
+	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	nh.clip_contents = false
+	n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	nh.add_child(n)
+	hb.add_child(nh)
 	b.pressed.connect(func():
 		var nxt := cur_lv + 1
 		if nxt > SledGame.max_level(k) or nxt - cur_lv > left:
