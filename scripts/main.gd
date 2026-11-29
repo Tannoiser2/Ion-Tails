@@ -4287,18 +4287,27 @@ func _energy_panel() -> VBoxContainer:
 	head.add_child(_en_clock_lbl)
 	v.add_child(head)
 	# tre gruppi ben separati: attacchi, difese, movimento
+	var gv := VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 4)
+	gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(gv)
 	for ci in SledGame.CATEGORIES.size():
 		var cat: String = SledGame.CATEGORIES[ci]
 		var grp := VBoxContainer.new()
 		grp.add_theme_constant_override("separation", 4)
-		if not low:
-			grp.add_child(_gadget_img("cat_" + cat.to_lower(), 30 if big else 24))
+		var hd := HFlowContainer.new()
+		hd.add_theme_constant_override("h_separation", 8)
+		hd.add_theme_constant_override("v_separation", 4)
+		hd.add_child(_gadget_img("cat_" + cat.to_lower(), 30 if big else 24))
+		if cat == "Attacchi" and SledGame.level(en_draft, "sn") > 0:
+			_sniper_targets(hd, big)
+		grp.add_child(hd)
 		var nk := 0
 		# due gadget per riga: un solo token per gadget, ogni tocco alza il livello (1, 2, 3, poi 0)
 		var gr := GridContainer.new()
-		gr.columns = 2
-		gr.add_theme_constant_override("h_separation", 6)
-		gr.add_theme_constant_override("v_separation", 2)
+		gr.columns = _gadget_cols(big)
+		gr.add_theme_constant_override("h_separation", 2)
+		gr.add_theme_constant_override("v_separation", 0)
 		gr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grp.add_child(gr)
 		for k in SledGame.GADGET_ORDER:
@@ -4306,21 +4315,19 @@ func _energy_panel() -> VBoxContainer:
 				continue
 			nk += 1
 			gr.add_child(_gadget_row(k, left, big, false))
-		if cat == "Attacchi" and SledGame.level(en_draft, "sn") > 0:
-			grp.add_child(_sniper_targets(big))
 		if nk == 0:
 			var nl := UIKit.label("Nessun gadget montato", 14, UIKit.MUTED)
 			nl.autowrap_mode = TextServer.AUTOWRAP_OFF
 			grp.add_child(nl)
 		var gp := PanelContainer.new()
 		var gcol: Color = [Color("ff6a5a"), Color("4fb8ff"), Color("6fe3c8")][ci]
-		gp.add_theme_stylebox_override("panel", UIKit.box(Color(gcol, 0.06), 10, Color(gcol, 0.35), 1, 6))
+		gp.add_theme_stylebox_override("panel", UIKit.box(Color(gcol, 0.06), 10, Color(gcol, 0.35), 1, 3))
 		gp.add_child(grp)
-		v.add_child(gp)
+		gv.add_child(gp)
 		if ci < SledGame.CATEGORIES.size() - 1:
 			var sp := Control.new()
 			sp.custom_minimum_size = Vector2(0, 4 if low else 8)
-			v.add_child(sp)
+			gv.add_child(sp)
 	if en_info != "" and not low:
 		v.add_child(_fixed_box(en_info, UIKit.SOFT, UIKit.MUTED, 13))
 	var gap := Control.new()
@@ -4347,61 +4354,91 @@ func _energy_panel() -> VBoxContainer:
 
 ## Altezza del token nel pannello: il più grande che lo spazio sotto lo schermo permette
 ## (due gadget per riga).
-func _gadget_h(big: bool, _compact: bool) -> float:
+## Per 3, 4 o 5 colonne calcola il token più grande che sta in larghezza e in altezza (senza scorrimento) e sceglie il migliore.
+func _gadget_layout(big: bool) -> Array:
 	var vh: float = get_viewport().get_visible_rect().size.y
-	var rows := 0
+	var w: float = bottom_box.size.x - 26.0 if bottom_box != null and bottom_box.size.x > 200.0 else (vh * 0.7 if big else 500.0)
+	var counts: Array = []
 	for cat in SledGame.CATEGORIES:
 		var n := 0
 		for k in cur.mounted:
 			if String(SledGame.GADGETS[k][1]) == cat:
 				n += 1
-		rows += int(ceil(n / 2.0))
-	if SledGame.level(en_draft, "sn") > 0:
-		rows += 1
-	var avail: float = vh - (500.0 if big else 340.0)
-	return clampf(avail / maxf(1.0, float(rows)) - 4.0, 44.0 if big else 32.0, 96.0 if big else 80.0)
+		counts.append(n)
+	var best_th := 0.0
+	var best_c := 3
+	for cols in [3, 4, 5]:
+		var rows := 0
+		for n in counts:
+			rows += int(ceil(float(n) / float(cols)))
+		var th_w: float = (w - 2.0 * float(cols - 1)) / float(cols) / 1.92
+		var th_h: float = (vh - (570.0 if big else 400.0)) / maxf(1.0, float(rows)) - _gadget_ah(big) - 10.0
+		var th: float = minf(th_w, th_h)
+		if th > best_th + 0.5:
+			best_th = th
+			best_c = cols
+	return [best_c, clampf(best_th, 36.0, 150.0)]
+
+func _gadget_h(big: bool, _compact: bool) -> float:
+	return float(_gadget_layout(big)[1])
+
+func _gadget_cols(big: bool) -> int:
+	return int(_gadget_layout(big)[0])
+
+func _gadget_ah(big: bool) -> float:
+	return 22.0 if big else 17.0
 
 ## Un solo token per gadget: ogni tocco alza di uno il livello (1, 2, 3) e dopo il 3 torna a 0.
-## Se i punti rimasti non bastano per il livello dopo, torna subito a 0.
+## Sotto il token tre posti per le frecce (sinistra, centro, destra): una in più a ogni livello.
 func _gadget_row(k: String, left: int, big := false, compact := false) -> Control:
 	var cur_lv := SledGame.level(en_draft, k)
 	var th: float = _gadget_h(big, compact)
-	var nw: float = clampf(th * 0.8, 28.0, 64.0) * 0.95
+	var ah: float = _gadget_ah(big)
+	var tile := VBoxContainer.new()
+	tile.add_theme_constant_override("separation", 2)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(th * 1.92 + nw + 4.0, th)
-	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.custom_minimum_size = Vector2(th * 1.92, th)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.disabled = cur_lv == 0 and left < 1
 	b.tooltip_text = "%s: %s" % [SledGame.gadget_name(k), SledGame.GADGETS[k][2]]
 	var empty := StyleBoxEmpty.new()
 	for sn in ["normal", "hover", "pressed", "focus", "disabled"]:
 		b.add_theme_stylebox_override(sn, empty)
-	var hb := HBoxContainer.new()
-	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.add_theme_constant_override("separation", 3)
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(hb)
 	var t := TextureRect.new()
 	t.texture = _gadget_tex(k)
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	t.custom_minimum_size = Vector2(th * 1.92, th)
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var on := cur_lv > 0
 	t.modulate = Color(1.12, 1.12, 1.12, 1) if on else (Color(0.4, 0.42, 0.48, 0.55) if b.disabled else Color(0.62, 0.65, 0.72, 1))
-	hb.add_child(t)
-	var n := _big(str(cur_lv), int(clampf(th * 0.8, 28.0, 64.0)), UIKit.ENERGY if on else (UIKit.MUTED if b.disabled else UIKit.INK))
-	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# il numero sta in un riquadro di altezza fissa: la sua riga di testo non deve allargare la riga e spingere il token fuori dal box
-	var nh := Control.new()
-	nh.custom_minimum_size = Vector2(nw, th)
-	nh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nh.clip_contents = false
-	n.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	nh.add_child(n)
-	hb.add_child(nh)
+	b.add_child(t)
+	tile.add_child(b)
+	var ar := HBoxContainer.new()
+	ar.add_theme_constant_override("separation", 2)
+	ar.custom_minimum_size = Vector2(th * 1.92, ah)
+	ar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 3:
+		var slot := Control.new()
+		slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slot.custom_minimum_size = Vector2(0, ah)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if i < cur_lv:
+			var a1 := ArrowTag.new()
+			a1.setup("", UIKit.ENERGY, true, 10.0, ah, false)
+			a1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			a1.offset_left = 3
+			a1.offset_right = -3
+			slot.add_child(a1)
+		ar.add_child(slot)
+	tile.add_child(ar)
+	# spazio sotto le frecce: così è chiaro a quale gadget appartengono
+	var tg := Control.new()
+	tg.custom_minimum_size = Vector2(0, 10)
+	tg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(tg)
 	b.pressed.connect(func():
 		var nxt := cur_lv + 1
 		if nxt > SledGame.max_level(k) or nxt - cur_lv > left:
@@ -4420,30 +4457,28 @@ func _gadget_row(k: String, left: int, big := false, compact := false) -> Contro
 						break
 			en_info = "[b]%s %d[/b]: %s." % [SledGame.gadget_name(k), nxt, SledGame.GADGETS[k][2]]
 		_refresh())
-	return b
+	return tile
 
-## Bersaglio del cecchino: un pulsante per navetta in gara.
-func _sniper_targets(big := false) -> HFlowContainer:
-	var fl := HFlowContainer.new()
-	fl.add_theme_constant_override("h_separation", 6)
-	fl.add_theme_constant_override("v_separation", 4)
+## Bersaglio del cecchino: una freccia per navetta in gara, accanto al titolo «Attacchi».
+func _sniper_targets(parent: Control, big := false) -> void:
 	var t := int(en_draft.get("snt", -1))
 	for q in game.race_order():
 		if q == cur or game.invisible(q):
 			continue
 		var on: bool = q.id == t
-		var b := Button.new()
-		b.text = "su %s" % SledGame.NAMES[q.seat]
-		b.custom_minimum_size = Vector2(84 if big else 70, 40 if big else 28)
-		b.add_theme_font_size_override("font_size", 16 if big else 13)
-		b.add_theme_font_override("font", UIKit.font(UIKit.F_BOLD))
-		UIKit.style_button(b, q.color.darkened(0.15) if on else UIKit.SOFT, Color.WHITE if on else UIKit.INK, q.color, 2, 8)
+		var txt := "sul %s" % String(SledGame.NAMES[q.seat])
+		var f: Font = UIKit.font(UIKit.F_BOLD)
+		var fs := 17 if big else 12
+		var w: float = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + (44.0 if big else 30.0)
+		var tag := ArrowTag.new()
+		tag.setup(txt, q.color, on, w, 36.0 if big else 22.0)
+		tag.font_px = fs
+		tag.filled = on
 		var qid: int = q.id
-		b.pressed.connect(func():
+		tag.pressed.connect(func():
 			en_draft["snt"] = qid
 			_refresh())
-		fl.add_child(b)
-	return fl
+		parent.add_child(tag)
 
 # ---------- Ion Tails: gadget visibili ----------
 var _in_energy := false
