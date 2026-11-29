@@ -4350,11 +4350,21 @@ func _energy_panel() -> VBoxContainer:
 	b2.pressed.connect(_energy_confirm)
 	row.add_child(b2)
 	v.add_child(row)
+	# la larghezza vera del pannello si conosce solo dopo il layout: controlla poco dopo e, se serve, ridisegna con quella
+	if not _gl_retry:
+		_gl_retry = true
+		get_tree().create_timer(0.08).timeout.connect(func():
+			_gl_retry = false
+			if phase == "energy" and bottom_box != null and is_instance_valid(bottom_box) and absf(bottom_box.size.x - 26.0 - _gl_w) > 6.0:
+				_refresh())
 	return v
 
 ## Altezza del token nel pannello: il più grande che lo spazio sotto lo schermo permette
 ## (due gadget per riga).
 ## Per 3, 4 o 5 colonne calcola il token più grande che sta in larghezza e in altezza (senza scorrimento) e sceglie il migliore.
+var _gl_w := 0.0
+var _gl_retry := false
+
 func _gadget_layout(big: bool) -> Array:
 	var vh: float = get_viewport().get_visible_rect().size.y
 	var w: float = bottom_box.size.x - 26.0 if bottom_box != null and bottom_box.size.x > 200.0 else (vh * 0.7 if big else 500.0)
@@ -4365,6 +4375,7 @@ func _gadget_layout(big: bool) -> Array:
 			if String(SledGame.GADGETS[k][1]) == cat:
 				n += 1
 		counts.append(n)
+	_gl_w = w
 	var best_th := 0.0
 	var best_c := 3
 	for cols in [3, 4, 5]:
