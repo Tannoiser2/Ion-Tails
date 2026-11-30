@@ -1301,7 +1301,10 @@ func _seat_card(i: int, compact: bool) -> PanelContainer:
 	if i >= _menu_thumbs.size() or not is_instance_valid(_menu_thumbs[i]):
 		if i >= _menu_thumbs.size():
 			_menu_thumbs.resize(i + 1)
-		_menu_thumbs[i] = SledThumb.new(SledGame.COLORS[i], 220, 62, _seat_model(i))
+		_menu_thumbs[i] = SledThumb.new(SledGame.COLORS[i], 220, 62, _seat_model(i), _seat_cfg(i))
+		# un po' dall'alto: si vedono scafo, motori e gadget montati
+		(_menu_thumbs[i] as SledThumb).look_from(Vector3(0.05, 0.95, 0.75), Vector3(0.05, 0.08, 0.0))
+		(_menu_thumbs[i] as SledThumb).fit_mul = 0.88
 	var th: SledThumb = _menu_thumbs[i]
 	th.set_active(on)
 	th.tooltip_text = SledGame.NAMES[i]
@@ -1354,6 +1357,11 @@ func _seat_ctrl(i: int, kind: String) -> HBoxContainer:
 		b.pressed.connect(_menu_set_seat.bind(i, opt[0]))
 		r.add_child(b)
 	return r
+
+## Configurazione della navetta del colore i (quella di serie se non è stata scelta).
+func _seat_cfg(i: int) -> Dictionary:
+	var c: Dictionary = setup_ship[i]
+	return ShipBuild.sanitize(c) if not c.is_empty() else ShipBuild.standard()
 
 ## Modello 3D della navetta scelta per il colore i.
 func _seat_model(i: int) -> int:

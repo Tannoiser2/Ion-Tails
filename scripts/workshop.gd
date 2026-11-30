@@ -77,8 +77,8 @@ func _build() -> void:
 	if _preview == null:
 		_preview = SledThumb.new(SledGame.COLORS[m], 360, 250, m, cfg)
 		_preview.spin = 0.6
-		_preview.fit_mul = 0.85
-		_preview.look_from(Vector3(0, 0.95, 1.05), Vector3(0, 0.03, 0))
+		_preview.fit_mul = 1.0
+		_preview.look_from(Vector3(0, 1.0, 1.15), Vector3(0, 0.1, 0), 0.33)
 		_preview_sig = sig
 	elif _preview_sig != sig:
 		_preview.rebuild(SledGame.COLORS[m], m, cfg)

@@ -24,8 +24,8 @@ func _run() -> void:
 	main.setup_ship[1] = ShipBuild.load_local()[0]
 	main.setup_ship[2] = ShipBuild.sanitize(ShipBuild.PRESETS[1])
 	main._menu_thumbs = []
-	main.show_menu()
-	await wait(1.0)
+	main.show_race_setup()
+	await wait(1.5)
 	await shot("m1_menu")
 	main.show_workshop()
 	await wait(1.2)
@@ -37,6 +37,10 @@ func _run() -> void:
 	ws._rebuild()
 	await wait(1.0)
 	await shot("m3_officina2")
+	await wait(1.3)
+	await shot("m3b_officina_ruota")
+	await wait(1.3)
+	await shot("m3c_officina_ruota")
 	ws._gal = [{"id": "a", "name": "Falco del deserto", "author": "Stefano", "cfg": c, "ts": 1, "mine": true},
 		{"id": "b", "name": "Vespa nera", "author": "Luca", "cfg": ShipBuild.sanitize(ShipBuild.PRESETS[4]), "ts": 0, "mine": false}]
 	ws._gal_state = "ok"
