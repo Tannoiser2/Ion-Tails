@@ -489,6 +489,7 @@ var _step := "route"           # scheda aperta nella disposizione stretta: route
 var _race_cards: Dictionary = {}
 var _race_step_btns: Dictionary = {}
 var _race_start_btn: Button
+var _menu_start_top: Button
 
 ## Tipo di pilota del colore i: no, cpu (Bot), human (Umano su questo schermo), online, phone.
 func _seat_kind(i: int) -> String:
@@ -568,6 +569,8 @@ func show_menu() -> void:
 	hm.can_resume = game != null and not game.over and phase != "menu"
 	hm.can_fullscreen = not OS.has_feature("mobile")
 	hm.fullscreen_text = "Finestra" if get_window().mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN] else "Schermo intero"
+	if OS.has_feature("web"):
+		hm.tv_text = "Schermo: %d%%" % _tv_fit()
 	hm.chosen.connect(_home_chosen)
 	_close_modal()
 	menu_page = "home"
@@ -575,6 +578,18 @@ func show_menu() -> void:
 	modal_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	modal_layer.add_child(modal_root)
 	modal_root.add_child(hm)
+
+## Quanta parte dello schermo usa il gioco nel browser (100 = tutto).
+func _tv_fit() -> int:
+	if not OS.has_feature("web"):
+		return 100
+	var v = JavaScriptBridge.eval("window.ionFitGet ? window.ionFitGet() : 100")
+	var n := int(v) if v != null else 100
+	var best := 100
+	for x in [100, 90, 80, 70, 60]:
+		if absi(x - n) < absi(best - n):
+			best = x
+	return best
 
 func _home_chosen(id: String) -> void:
 	match id:
@@ -584,6 +599,12 @@ func _home_chosen(id: String) -> void:
 		"rules": show_help(false)
 		"resume": _close_modal()
 		"fullscreen": _toggle_fullscreen()
+		"tvfit":
+			# televisori che tagliano i bordi: a ogni tocco l'immagine si rimpicciolisce di un passo
+			var steps := [100, 90, 80, 70, 60]
+			var i := steps.find(_tv_fit())
+			JavaScriptBridge.eval("window.ionFit && window.ionFit(%d)" % steps[(i + 1) % steps.size()])
+			show_menu()
 
 ## Rimette la pagina del menu che era aperta (dopo un cambio di disposizione o di schermo intero).
 func _reshow(page: String) -> void:
@@ -606,7 +627,21 @@ func show_race_setup() -> void:
 	_menu_thumbs = []
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
-	root.add_child(_page_header("Gara", show_menu))
+	var rhead := _page_header("Gara", show_menu)
+	# il tasto per partire sta anche in alto: si vede pure sugli schermi che tagliano i bordi
+	var top_start := UIKit.cta("Inizia la gara")
+	top_start.custom_minimum_size = Vector2(230, 52)
+	top_start.size_flags_horizontal = 0
+	top_start.pressed.connect(func():
+		if _menu_start != null and not _menu_start.disabled:
+			_menu_start_pressed())
+	(rhead.get_child(1) as Control).size_flags_horizontal = 0
+	rhead.add_child(top_start)
+	_menu_start_top = top_start
+	var hsp := Control.new()
+	hsp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rhead.add_child(hsp)
+	root.add_child(rhead)
 	# ---- colonna A: percorso
 	var ca := _card()
 	var va := VBoxContainer.new()
@@ -1267,6 +1302,8 @@ func _menu_set_seat(i: int, kind: String) -> void:
 func _menu_update_start() -> void:
 	if _menu_start != null and is_instance_valid(_menu_start):
 		_menu_start.text = "Crea la stanza" if not _remote_seats().is_empty() else "Inizia la gara"
+		if _menu_start_top != null and is_instance_valid(_menu_start_top):
+			_menu_start_top.text = _menu_start.text
 
 func _menu_rebuild_players() -> void:
 	UIKit.clear(_menu_count)

@@ -28,6 +28,7 @@ const FILLS := {
 var can_resume := false
 var can_fullscreen := false
 var fullscreen_text := "Schermo intero"
+var tv_text := ""          # tasto «Adatta allo schermo» (solo nel browser)
 
 var _back_art: TextureRect
 var _back_cover: TextureRect
@@ -61,6 +62,8 @@ func _ready() -> void:
 		_extras.add_child(_small("Torna alla gara", "resume"))
 	if can_fullscreen:
 		_extras.add_child(_small(fullscreen_text, "fullscreen"))
+	if tv_text != "":
+		_extras.add_child(_small(tv_text, "tvfit"))
 	resized.connect(_layout)
 	_layout()
 
@@ -192,4 +195,5 @@ func _layout() -> void:
 			b.custom_minimum_size = Vector2(w, clamp(sz.y * 0.1, 84.0, 120.0))
 			b.add_theme_font_size_override("font_size", int(clamp(w / 15.0, 26.0, 40.0)))
 	# in basso a sinistra le azioni secondarie
-	_extras.position = Vector2(24, sz.y - 64)
+	# in alto: in basso certi televisori tagliano il bordo
+	_extras.position = Vector2(24, 18)
