@@ -1431,7 +1431,7 @@ func _my_ship(seat := -1) -> Dictionary:
 var _ws_cfg := {}          # navetta in costruzione (resta se la finestra cambia forma)
 func show_workshop() -> void:
 	var wvs := get_viewport().get_visible_rect().size
-	var ws := Workshop.new(self, wvs.x >= 960 and wvs.x > wvs.y * 1.15, _ws_cfg)
+	var ws := Workshop.new(self, wvs.x > wvs.y * 1.15, _ws_cfg)
 	ws.tree_exiting.connect(func(): _ws_cfg = ws.cfg.duplicate(true))
 	ws.closed.connect(func():
 		_ws_cfg = {}

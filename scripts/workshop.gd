@@ -1,5 +1,5 @@
 class_name Workshop
-extends VBoxContainer
+extends Control
 ## Officina: si costruisce la propria navetta (nome, modello, scafo, motori, batteria, gadget)
 ## con ShipBuild.CREDITS crediti. Si salva sul dispositivo e si può pubblicare nella galleria
 ## online, da cui si prendono le navette degli altri.
@@ -18,6 +18,10 @@ var _gal_state := ""           # "", "loading", "ok", "error"
 var _preview: SledThumb
 var _preview_sig := ""
 var _name_le: LineEdit
+var _box: VBoxContainer          # tutto il contenuto: rimpicciolito quanto serve per stare nella finestra
+var _fit_gen := 0
+var _pg_saved := 0
+var _pg_gal := 0
 
 func _init(m, is_land: bool, start: Dictionary = {}) -> void:
 	main = m
@@ -27,19 +31,20 @@ func _init(m, is_land: bool, start: Dictionary = {}) -> void:
 		cfg["model"] = 0
 	if str(cfg.get("name", "")) == "Di serie":
 		cfg["name"] = "La mia navetta"
-	add_theme_constant_override("separation", 12)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 12)
+	add_child(_box)
+	resized.connect(_fit)
 	_build()
+	_fit()
 
 func _rebuild() -> void:
 	# l'anteprima 3D resta la stessa (non si ricarica il modello a ogni tocco)
 	if _preview and _preview.get_parent():
 		_preview.get_parent().remove_child(_preview)
-	for k in _scrolls:
-		if is_instance_valid(_scrolls[k]):
-			_scroll_pos[k] = (_scrolls[k] as ScrollContainer).scroll_vertical
-	_scrolls.clear()
-	UIKit.clear(self)
+	UIKit.clear(_box)
 	_build()
+	_fit()
 
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -58,11 +63,11 @@ func _build() -> void:
 	cd.autowrap_mode = TextServer.AUTOWRAP_OFF
 	cd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(cd)
-	add_child(head)
+	_box.add_child(head)
 	var m := int(cfg.get("model", 0))
 	var sig := "%d|%s" % [m, JSON.stringify([cfg.get("hull"), cfg.get("eng"), cfg.get("mt"), cfg.get("bat"), cfg.get("g")])]
 	if _preview == null:
-		_preview = SledThumb.new(SledGame.COLORS[m], 360, 250, m, cfg)
+		_preview = SledThumb.new(SledGame.COLORS[m], 240, 200, m, cfg)
 		_preview.spin = 0.6
 		_preview.fit_mul = 1.0
 		_preview.look_from(Vector3(0, 1.0, 1.15), Vector3(0, 0.06, 0), 0.44)
@@ -72,71 +77,97 @@ func _build() -> void:
 		_preview_sig = sig
 	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_preview.custom_minimum_size = Vector2(240, 220 if land else 300)
+	_preview.custom_minimum_size = Vector2(220, 200)
 	var pv := PanelContainer.new()
 	pv.add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0.3), 16, UIKit.LINE, 1, 4))
 	pv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pv.add_child(_preview)
 	if land:
-		# tre colonne: le navette (mie, pronte, galleria) · l'anteprima grande · i pezzi
+		# quattro colonne, tutto in pagina: navette · anteprima · pezzi · gadget
 		var cols := HBoxContainer.new()
-		cols.add_theme_constant_override("separation", 14)
+		cols.add_theme_constant_override("separation", 12)
 		cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		add_child(cols)
-		var c1: PanelContainer = main._card(196)
-		c1.size_flags_stretch_ratio = 0.72
-		c1.add_child(_scroll("ships", _ships_column()))
+		_box.add_child(cols)
+		var c1: PanelContainer = main._card(205)
+		c1.size_flags_stretch_ratio = 0.5
+		c1.add_child(_ships_column())
 		cols.add_child(c1)
-		var c2: PanelContainer = main._card(240)
-		c2.size_flags_stretch_ratio = 1.0
+		var c2: PanelContainer = main._card(215)
+		c2.size_flags_stretch_ratio = 0.6
 		var mid := VBoxContainer.new()
 		mid.add_theme_constant_override("separation", 8)
 		mid.add_child(pv)
 		_identity(mid)
 		c2.add_child(mid)
 		cols.add_child(c2)
-		var c3: PanelContainer = main._card(320)
-		c3.size_flags_stretch_ratio = 1.28
-		c3.add_child(_scroll("parts", _parts_column(left)))
+		var c3: PanelContainer = main._card(300)
+		c3.size_flags_stretch_ratio = 1.7
+		var pcol := _parts_column()
+		pcol.add_child(_stats_box())
+		c3.add_child(pcol)
 		cols.add_child(c3)
+		var c4: PanelContainer = main._card(290)
+		c4.size_flags_stretch_ratio = 1.2
+		c4.add_child(_gadgets_column(left, 2))
+		cols.add_child(c4)
 	else:
-		# in verticale: anteprima in alto, tutto il resto scorre sotto
-		pv.size_flags_vertical = 0
-		add_child(pv)
-		var body := VBoxContainer.new()
-		body.add_theme_constant_override("separation", 10)
-		_identity(body, false)
-		body.add_child(_parts_column(left))
-		body.add_child(_ships_column())
-		var c: PanelContainer = main._card(0)
-		c.add_child(_scroll("all", body))
-		add_child(c)
-		_actions(self)
+		# in verticale: anteprima e nome in alto, pezzi e gadget affiancati, navette in basso
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 12)
+		pv.custom_minimum_size = Vector2(300, 230)
+		top.add_child(pv)
+		var idc: PanelContainer = main._card(300)
+		idc.size_flags_vertical = 0
+		var idv := VBoxContainer.new()
+		idv.add_theme_constant_override("separation", 8)
+		_identity(idv)
+		idv.add_child(_stats_box())
+		idc.add_child(idv)
+		top.add_child(idc)
+		_box.add_child(top)
+		var mid2 := HBoxContainer.new()
+		mid2.add_theme_constant_override("separation", 12)
+		var cp: PanelContainer = main._card(340)
+		cp.size_flags_vertical = 0
+		cp.add_child(_parts_column())
+		mid2.add_child(cp)
+		var cg: PanelContainer = main._card(340)
+		cg.size_flags_vertical = 0
+		cg.add_child(_gadgets_column(left, 2))
+		mid2.add_child(cg)
+		_box.add_child(mid2)
+		var cs: PanelContainer = main._card(0)
+		cs.size_flags_vertical = 0
+		var sh := HBoxContainer.new()
+		sh.add_theme_constant_override("separation", 16)
+		for bx in [_saved_box(), _presets_row(), _gallery_box()]:
+			bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bx.custom_minimum_size = Vector2(220, 0)
+			sh.add_child(bx)
+		cs.add_child(sh)
+		_box.add_child(cs)
 	if _gal_state == "":
 		_load_gallery()
 
-## Colonna che scorre; la posizione resta la stessa dopo ogni scelta.
-var _scrolls := {}
-var _scroll_pos := {}
-func _scroll(key: String, content: Control) -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var mg := MarginContainer.new()
-	mg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mg.add_theme_constant_override("margin_right", 10)
-	mg.add_child(content)
-	sc.add_child(mg)
-	_scrolls[key] = sc
-	if _scroll_pos.has(key):
-		var v: int = _scroll_pos[key]
-		(func():
-			if is_instance_valid(sc):
-				sc.scroll_vertical = v).call_deferred()
-	return sc
+## Niente barre di scorrimento: se il contenuto non entra, tutta la pagina si rimpicciolisce.
+func _fit() -> void:
+	_fit_gen += 1
+	var gen := _fit_gen
+	for it in 4:
+		if not is_inside_tree() or gen != _fit_gen:
+			return
+		var avail := size
+		if avail.x < 50.0 or avail.y < 50.0:
+			await get_tree().process_frame
+			continue
+		var need := _box.get_combined_minimum_size()
+		var sc: float = min(1.0, min(avail.x / max(need.x, 1.0), avail.y / max(need.y, 1.0)))
+		_box.scale = Vector2(sc, sc)
+		_box.position = Vector2.ZERO
+		_box.size = avail / sc
+		# le altezze di carte e token seguono la larghezza: si ricontrolla al fotogramma dopo
+		await get_tree().process_frame
 
 ## Nome, colore, caratteristiche e (in orizzontale) i tasti Salva e Pubblica.
 func _identity(parent: Control, with_actions := true) -> void:
@@ -161,10 +192,10 @@ func _identity(parent: Control, with_actions := true) -> void:
 			_rebuild())
 		mg.add_child(b)
 	parent.add_child(mg)
-	parent.add_child(_stats_box())
 	if msg != "":
 		var ml := UIKit.label(msg, 15, UIKit.HEAD)
-		ml.custom_minimum_size = Vector2(200, 0)
+		ml.custom_minimum_size = Vector2(200, 46)
+		ml.max_lines_visible = 2
 		parent.add_child(ml)
 	if with_actions:
 		_actions(parent)
@@ -184,7 +215,7 @@ func _actions(parent: Control) -> void:
 	parent.add_child(acts)
 
 ## I pezzi: scafo, mazzo, tipo di motori, batteria e gadget.
-func _parts_column(left: int) -> Control:
+func _parts_column() -> VBoxContainer:
 	var rc := VBoxContainer.new()
 	rc.add_theme_constant_override("separation", 8)
 	rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -192,6 +223,13 @@ func _parts_column(left: int) -> Control:
 	_part_row(rc, "Mazzo dei motori (le tue 20 carte)", "eng", ShipBuild.ENGINES, 1, 3)
 	_part_row(rc, "Tipo di motori (come guidi)", "mt", ShipBuild.MOTOR_TYPES, 1, 2, 0)
 	_part_row(rc, "Batteria", "bat", ShipBuild.BATTERIES, 1, 3)
+	return rc
+
+## I gadget, divisi per tipo: attacchi, difese, movimento.
+func _gadgets_column(left: int, gcols: int) -> Control:
+	var rc := VBoxContainer.new()
+	rc.add_theme_constant_override("separation", 8)
+	rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rc.add_child(UIKit.heading("Gadget montati (1 credito l'uno)"))
 	var g: Array = cfg.get("g", [])
 	for ci in SledGame.CATEGORIES.size():
@@ -203,10 +241,10 @@ func _parts_column(left: int) -> Control:
 		var hb := VBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
 		pc.add_child(hb)
-		hb.add_child(GadgetBar.make(cat, 30.0))
+		hb.add_child(GadgetBar.make(cat, 26.0))
 		var grid := GridContainer.new()
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.columns = 3
+		grid.columns = gcols
 		grid.add_theme_constant_override("h_separation", 4)
 		grid.add_theme_constant_override("v_separation", 2)
 		var tbs: Array = []
@@ -221,7 +259,7 @@ func _parts_column(left: int) -> Control:
 			var w: float = grid.size.x
 			if w < 50.0:
 				return
-			var th: float = ((w - 4.0 * 2.0) / 3.0) / TOKEN_ASPECT
+			var th: float = ((w - 4.0 * (gcols - 1)) / gcols) / TOKEN_ASPECT
 			for tb2 in tbs:
 				if absf((tb2 as Button).custom_minimum_size.y - th) > 0.5:
 					(tb2 as Button).custom_minimum_size = Vector2(0, th))
@@ -246,7 +284,7 @@ func _part_row(parent: Control, _title: String, key: String, opts: Array, _cost_
 	hd.texture = ht
 	hd.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	hd.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-	var hh := 30.0
+	var hh := 24.0
 	hd.custom_minimum_size = Vector2(0, hh)
 	hd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(hd)
@@ -390,7 +428,7 @@ func _presets_row() -> Control:
 	row.add_theme_constant_override("v_separation", 6)
 	for p in ShipBuild.PRESETS:
 		var b := _small_btn(String(p["name"]), false)
-		b.custom_minimum_size = Vector2(104 if land else 150, 38)
+		b.custom_minimum_size = Vector2(100, 36)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var pc: Dictionary = p
 		b.pressed.connect(func():
@@ -416,48 +454,74 @@ func _saved_box() -> Control:
 	var lv := VBoxContainer.new()
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.add_theme_constant_override("separation", 4)
-	for c in list:
-		var item := VBoxContainer.new()
-		item.add_theme_constant_override("separation", 2)
-		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 6)
-		var nl := UIKit.label("%s" % c["name"], 17, UIKit.INK if str(c.get("id", "")) != str(cfg.get("id", "-")) else UIKit.HEAD)
+	_pg_saved = clampi(_pg_saved, 0, (list.size() - 1) / PER_PAGE)
+	for c in list.slice(_pg_saved * PER_PAGE, _pg_saved * PER_PAGE + PER_PAGE):
+		var r: BoxContainer = VBoxContainer.new() if land else HBoxContainer.new()
+		r.add_theme_constant_override("separation", 2 if land else 6)
+		var br2 := HBoxContainer.new()
+		br2.add_theme_constant_override("separation", 6)
+		var nl := UIKit.label("%s" % c["name"], 16, UIKit.INK if str(c.get("id", "")) != str(cfg.get("id", "-")) else UIKit.HEAD)
 		nl.add_theme_font_override("font", UIKit.font(UIKit.F_BOLD))
 		nl.autowrap_mode = TextServer.AUTOWRAP_OFF
 		nl.clip_text = true
 		nl.custom_minimum_size = Vector2(70, 0)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		item.add_child(nl)
-		item.add_child(r)
-		if false:
-			var sl := UIKit.label(ShipBuild.summary(c), 13, UIKit.MUTED)
-			sl.autowrap_mode = TextServer.AUTOWRAP_OFF
-			sl.clip_text = true
-			sl.custom_minimum_size = Vector2(200, 0)
-			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			r.add_child(sl)
+		nl.tooltip_text = ShipBuild.summary(c)
+		nl.mouse_filter = Control.MOUSE_FILTER_STOP
+		r.add_child(nl)
 		var b1 := _small_btn("Carica", false)
-		b1.custom_minimum_size = Vector2(76, 38)
-		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b1.custom_minimum_size = Vector2(70, 34)
+		b1.size_flags_horizontal = Control.SIZE_EXPAND_FILL if land else 0
 		var cc: Dictionary = c
 		b1.pressed.connect(func():
 			cfg = cc.duplicate(true)
 			msg = "«%s» caricata." % cc["name"]
 			_rebuild())
-		r.add_child(b1)
-		var b2 := _small_btn("Elimina", false)
-		b2.custom_minimum_size = Vector2(76, 38)
-		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		br2.add_child(b1)
+		var b2 := _small_btn("Cancella", false)
+		b2.custom_minimum_size = Vector2(84, 34)
+		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL if land else 0
 		b2.pressed.connect(func():
 			ShipBuild.remove_local(str(cc.get("id", "")))
 			if str(cfg.get("id", "")) == str(cc.get("id", "")):
 				cfg.erase("id")
-			msg = "«%s» eliminata dal dispositivo." % cc["name"]
+			msg = "«%s» cancellata dal dispositivo." % cc["name"]
 			_rebuild())
-		r.add_child(b2)
-		lv.add_child(item)
+		br2.add_child(b2)
+		r.add_child(br2)
+		lv.add_child(r)
 	v.add_child(lv)
+	_pager(v, list.size(), _pg_saved, func(d: int):
+		_pg_saved += d
+		_rebuild())
 	return v
+
+const PER_PAGE := 3
+## Tasti per sfogliare un elenco lungo (al posto dello scorrimento).
+func _pager(parent: Control, n: int, page: int, step: Callable) -> void:
+	if n <= PER_PAGE:
+		return
+	var pages := (n - 1) / PER_PAGE + 1
+	var r := HBoxContainer.new()
+	r.add_theme_constant_override("separation", 6)
+	var bp := _small_btn("Prima", false)
+	bp.custom_minimum_size = Vector2(70, 32)
+	bp.size_flags_horizontal = 0
+	bp.disabled = page <= 0
+	bp.pressed.connect(func(): step.call(-1))
+	r.add_child(bp)
+	var l := UIKit.label("%d di %d" % [page + 1, pages], 14, UIKit.MUTED)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(l)
+	var bn := _small_btn("Dopo", false)
+	bn.custom_minimum_size = Vector2(70, 32)
+	bn.size_flags_horizontal = 0
+	bn.disabled = page >= pages - 1
+	bn.pressed.connect(func(): step.call(1))
+	r.add_child(bn)
+	parent.add_child(r)
 
 func _current() -> Dictionary:
 	if str(cfg.get("name", "")) == "":
@@ -527,37 +591,38 @@ func _gallery_box() -> Control:
 		var nlb := UIKit.label(note, 15, UIKit.MUTED)
 		nlb.custom_minimum_size = Vector2(160, 0)
 		v.add_child(nlb)
-	for e in _gal:
+	_pg_gal = clampi(_pg_gal, 0, maxi(0, (_gal.size() - 1) / PER_PAGE))
+	for e in _gal.slice(_pg_gal * PER_PAGE, _pg_gal * PER_PAGE + PER_PAGE):
 		var c: Dictionary = e["cfg"]
 		var p := PanelContainer.new()
-		p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.SOFT, 0.85), 10, SledGame.COLORS[max(0, int(c.get("model", 0)))], 2, 8))
-		var pvb := VBoxContainer.new()
-		pvb.add_theme_constant_override("separation", 4)
-		p.add_child(pvb)
-		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 6)
+		p.add_theme_stylebox_override("panel", UIKit.box(Color(UIKit.SOFT, 0.85), 10, SledGame.COLORS[max(0, int(c.get("model", 0)))], 2, 6))
+		var r: BoxContainer = VBoxContainer.new() if land else HBoxContainer.new()
+		r.add_theme_constant_override("separation", 4 if land else 6)
+		p.add_child(r)
+		var gb := HBoxContainer.new()
+		gb.add_theme_constant_override("separation", 6)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)
-		var nl := UIKit.label(str(e["name"]), 17, UIKit.INK)
+		var nl := UIKit.label(str(e["name"]), 16, UIKit.INK)
 		nl.add_theme_font_override("font", UIKit.font(UIKit.F_BOLD))
 		nl.autowrap_mode = TextServer.AUTOWRAP_OFF
 		nl.clip_text = true
-		nl.custom_minimum_size = Vector2(70, 0)
+		nl.custom_minimum_size = Vector2(60, 0)
 		info.add_child(nl)
 		var by := str(e.get("author", ""))
 		var sl := UIKit.label(("di %s · " % by if by != "" else "") + "%d gadget" % (c.get("g", []) as Array).size(), 13, UIKit.MUTED)
 		sl.autowrap_mode = TextServer.AUTOWRAP_OFF
 		sl.clip_text = true
-		sl.custom_minimum_size = Vector2(70, 0)
+		sl.custom_minimum_size = Vector2(60, 0)
 		info.add_child(sl)
-		pvb.add_child(info)
-		pvb.add_child(r)
+		r.add_child(info)
+		r.add_child(gb)
 		var ee: Dictionary = e
 		var bv := _small_btn("Prova", false)
 		bv.tooltip_text = "La mostra nell'anteprima senza salvarla"
-		bv.custom_minimum_size = Vector2(70, 38)
-		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bv.custom_minimum_size = Vector2(66, 34)
+		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL if land else 0
 		bv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bv.pressed.connect(func():
 			var cc: Dictionary = (ee["cfg"] as Dictionary).duplicate(true)
@@ -568,18 +633,23 @@ func _gallery_box() -> Control:
 				cfg["model"] = 0
 			msg = "«%s» dalla galleria: premi «Salva» per tenerla." % cc["name"]
 			_rebuild())
-		r.add_child(bv)
+		gb.add_child(bv)
 		if e.get("mine", false):
-			var bd := _small_btn("Togli", false)
-			bd.custom_minimum_size = Vector2(66, 38)
-			bd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var bd := _small_btn("Cancella", false)
+			bd.tooltip_text = "La toglie dalla galleria online (resta tra le tue navette)"
+			bd.custom_minimum_size = Vector2(84, 34)
+			bd.size_flags_horizontal = Control.SIZE_EXPAND_FILL if land else 0
 			bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bd.pressed.connect(func():
 				if await ShipBuild.unpublish(main._net(), str(ee["id"])):
+					msg = "«%s» cancellata dalla galleria." % str(ee["name"])
 					_load_gallery()
 				else:
-					msg = "Non riesco a toglierla dalla galleria."
+					msg = "Non riesco a cancellarla dalla galleria."
 					_rebuild())
-			r.add_child(bd)
+			gb.add_child(bd)
 		v.add_child(p)
+	_pager(v, _gal.size(), _pg_gal, func(d: int):
+		_pg_gal += d
+		_rebuild())
 	return v

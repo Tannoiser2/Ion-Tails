@@ -31,7 +31,7 @@ func _run() -> void:
 	await wait(1.2)
 	await shot("m2_officina")
 	var ws = main.modal_root.find_children("*", "Workshop", true, false)[0]
-	ws._gal = [{"id": "a", "name": "Falco del deserto", "author": "Stefano", "cfg": c, "ts": 1, "mine": true}, {"id": "b", "name": "Vespa nera", "author": "Luca", "cfg": ShipBuild.sanitize(ShipBuild.PRESETS[4]), "ts": 0, "mine": false}]
+	ws._gal = [{"id": "x", "name": "Cometa", "author": "Anna", "cfg": c, "ts": 3, "mine": false}, {"id": "y", "name": "Tuono", "author": "Marco", "cfg": c, "ts": 2, "mine": false}, {"id": "a", "name": "Falco del deserto", "author": "Stefano", "cfg": c, "ts": 1, "mine": true}, {"id": "b", "name": "Vespa nera", "author": "Luca", "cfg": ShipBuild.sanitize(ShipBuild.PRESETS[4]), "ts": 0, "mine": false}]
 	ws._gal_state = "ok"
 	ws.cfg = ShipBuild.sanitize(ShipBuild.PRESETS[3])
 	ws.cfg["name"] = "Scheggia"
