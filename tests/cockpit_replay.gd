@@ -26,7 +26,7 @@ func _run() -> void:
 	main.setup_on = [true, true, true, true, true]
 	main.setup_ai = [true, true, true, true, true]
 	for i in 5:
-		main.setup_ship[i] = {"name": "Tutto", "hull": 2, "eng": 1, "mt": 0, "bat": 2, "g": ["sn", "mi", "ms", "em", "sc", "si", "sh", "ra", "cm", "iv", "ec", "nb", "an", "bo", "ho", "bl", "st", "sa"]}
+		main.setup_ship[i] = {"name": "Tutto", "hull": 2, "eng": 1, "mt": 0, "bat": 2, "g": ["sn", "mi", "ms", "em", "sc", "rf", "sh", "ra", "cm", "ec", "nb", "an", "bo", "ho", "bl", "st", "sa", "df"]}
 	main.start_game()
 	await wait(30.0)
 	main._cockpit_set(1)

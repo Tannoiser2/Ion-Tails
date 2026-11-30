@@ -11,9 +11,8 @@ func _init() -> void:
 	var ok := true
 	g.energy_round_start()
 	var me = g.players[0]
-	g.apply_alloc(me, {"iv": 1, "ra": 1, "sh": 1})
+	g.apply_alloc(me, {"ra": 1, "sh": 1})
 	print("energia dopo la scelta ", me.energy, " al ", me.al)
-	if not g.invisible(me): print("ERRORE invisibilità"); ok = false
 	# mina altrui 8 passi davanti: il radar la vede
 	var t: int = me.cell
 	for i in 5:
@@ -23,15 +22,6 @@ func _init() -> void:
 	if g.sees_mine(g.players[2], t): print("ERRORE: senza radar la vede"); ok = false
 	# cecchino contro scudo: probabilità ridotta
 	print("mira cecchino 2 punti: senza scudo ", g.sniper_chance(2, 5, 0, 0), " con scudo 1: ", g.sniper_chance(2, 5, 0, 1))
-	# invisibile: il cecchino non la trova
-	g.players[1].al = {"sn": 2, "snt": me.id}
-	var o := {"path": [int(c.cells[me.cell]["fwd"][0])], "end": int(c.cells[me.cell]["fwd"][0]), "from": me.cell, "dents": 0, "speed": 3}
-	var msgs := []
-	g._gadgets_after_move(me, o, msgs)
-	print("cecchino su invisibile: ", msgs, " mezzi danni ", o.get("ghalf", 0))
-	if int(o.get("ghalf", 0)) != 0: ok = false
-	g.round_n += 1
-	if g.invisible(me): print("ERRORE: invisibile anche al turno dopo con 1 punto"); ok = false
 	# --- arpione, blast, CME: navette messe a mano
 	g.round_n += 2
 	var lane := -1
@@ -112,14 +102,6 @@ func _init() -> void:
 	var bc0: int = b.cell
 	g.apply_hooks()
 	if b.cell != bc0: print("ERRORE ancora"); ok = false
-	# sifone
-	a.al = {"si": 2}
-	a.energy = 0
-	b.energy = 5
-	b.cell = g._straight(a.cell)
-	var sp := g.apply_siphons()
-	print("sifone: ", a.energy, " ", b.energy)
-	if a.energy != 2 or b.energy != 3: print("ERRORE sifone"); ok = false
 	# EMP: spegne lo scudo di chi è vicino
 	a.al = {"em": 1}
 	b.cell = g._straight(lane)
@@ -164,5 +146,32 @@ func _init() -> void:
 			far = true
 	print("salto: scavalca ", far)
 	if not far: print("ERRORE salto"); ok = false
+	# raffica ionica: 2 navette davanti, la prima con scudo
+	for p in g.players:
+		p.cell = -1
+		p.al = {}
+		p.half = false
+		p.dents = 0
+	a.cell = lane
+	b.cell = g._straight(lane)
+	var cc2 = g.players[2]
+	cc2.cell = g._straight(b.cell)
+	a.al = {"rf": 2}
+	b.al = {"sh": 1}
+	var o8 := {"path": [lane], "end": lane, "from": lane, "dents": 0, "speed": 3}
+	var m8 := []
+	g._gadgets_after_move(a, o8, m8)
+	print("raffica: ", m8, " mezzi ", cc2.half, b.half)
+	if b.half or not (cc2.half or cc2.dents > 0): print("ERRORE raffica"); ok = false
+	# arpione 3: scambio
+	for p in g.players:
+		p.cell = -1
+		p.al = {}
+	a.cell = lane
+	b.cell = g._straight(g._straight(lane))
+	a.al = {"ho": 3}
+	g.apply_hooks()
+	print("arpione 3: ", a.cell, " ", b.cell)
+	if b.cell != lane: print("ERRORE swap"); ok = false
 	print("STTEST gadget ", "OK" if ok else "ERRORI")
 	quit()

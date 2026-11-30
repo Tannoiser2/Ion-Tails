@@ -1851,26 +1851,20 @@ func _energy_finish() -> void:
 	var hooks := game.apply_hooks()
 	for h in hooks:
 		if h.get("anchor", false):
-			parts.append("l'arpione di [b]%s[/b] non smuove [b]%s[/b]: ancora magnetica" % [h["by"].name, h["to"].name])
+			parts.append("l'arpione di [b]%s[/b] non smuove [b]%s[/b]: campo di distorsione" % [h["by"].name, h["to"].name])
+		elif h.get("swap", false):
+			parts.append("[b]%s[/b] aggancia [b]%s[/b] con l'arpione e scambia il posto con lei" % [h["by"].name, h["to"].name])
+		elif int(h.get("fwd", 0)) > 0:
+			parts.append("[b]%s[/b] aggancia [b]%s[/b] con l'arpione: la tira indietro di %d e avanza di %d" % [h["by"].name, h["to"].name, h["n"], h["fwd"]])
 		else:
 			parts.append("[b]%s[/b] aggancia [b]%s[/b] con l'arpione e la tira indietro di %d" % [h["by"].name, h["to"].name, h["n"]])
 		if not online.get("catchup", false):
 			board.hook_fx(h["by"].id, h["to"].id, int(h["n"]), true)
 			if h.get("anchor", false):
-				board.popup(board.ship_pos(h["to"].id), "ANCORATA", board.C_BLOCK)
-	for sp in game.apply_siphons():
-		if sp["to"] == null:
-			parts.append("il sifone di [b]%s[/b] non trova nessuno" % sp["by"].name)
-			continue
-		parts.append("[b]%s[/b] ruba %d punt%s gadget a [b]%s[/b] con il sifone" % [sp["by"].name, sp["n"], "o" if int(sp["n"]) == 1 else "i", sp["to"].name])
-		if not online.get("catchup", false):
-			board.hook_fx(sp["to"].id, sp["by"].id, 0, false)
-			board.popup(board.ship_pos(sp["by"].id), "SIFONE +%d" % int(sp["n"]), board.C_GOOD)
+				board.popup(board.ship_pos(h["to"].id), "DISTORSIONE", board.C_BLOCK)
 	var me = _viewer()
 	if me != null and not online.get("catchup", false):
 		var tags := []
-		if game.invisible(me):
-			tags.append("INVISIBILE")
 		if game.level(me.al, "ra") > 0:
 			var n := 0
 			for mc in game.mines:
@@ -4295,13 +4289,13 @@ func _energy_panel() -> VBoxContainer:
 		var cat: String = SledGame.CATEGORIES[ci]
 		var grp := VBoxContainer.new()
 		grp.add_theme_constant_override("separation", 4)
-		var hd := HFlowContainer.new()
-		hd.add_theme_constant_override("h_separation", 8)
-		hd.add_theme_constant_override("v_separation", 4)
-		hd.add_child(_gadget_img("cat_" + cat.to_lower(), 30 if big else 24))
+		grp.add_child(GadgetBar.make(cat, 30.0 if big else 24.0))
 		if cat == "Attacchi" and SledGame.level(en_draft, "sn") > 0:
+			var hd := HFlowContainer.new()
+			hd.add_theme_constant_override("h_separation", 8)
+			hd.add_theme_constant_override("v_separation", 4)
 			_sniper_targets(hd, big)
-		grp.add_child(hd)
+			grp.add_child(hd)
 		var nk := 0
 		# due gadget per riga: un solo token per gadget, ogni tocco alza il livello (1, 2, 3, poi 0)
 		var gr := GridContainer.new()
@@ -4362,6 +4356,7 @@ func _energy_panel() -> VBoxContainer:
 ## Altezza del token nel pannello: il più grande che lo spazio sotto lo schermo permette
 ## (due gadget per riga).
 ## Per 3, 4 o 5 colonne calcola il token più grande che sta in larghezza e in altezza (senza scorrimento) e sceglie il migliore.
+const GTOK := 4.0
 var _gl_w := 0.0
 var _gl_retry := false
 
@@ -4378,17 +4373,17 @@ func _gadget_layout(big: bool) -> Array:
 	_gl_w = w
 	var best_th := 0.0
 	var best_c := 3
-	for cols in [3, 4, 5]:
+	for cols in [3]:
 		var rows := 0
 		for n in counts:
 			rows += int(ceil(float(n) / float(cols)))
-		var th_w: float = (w - 2.0 * float(cols - 1)) / float(cols) / 1.92
-		var th_h: float = (vh - (570.0 if big else 400.0)) / maxf(1.0, float(rows)) - _gadget_ah(big) - 10.0
+		var th_w: float = (w - 2.0 * float(cols - 1)) / float(cols) / GTOK
+		var th_h: float = (vh - (600.0 if big else 430.0)) / maxf(1.0, float(rows)) - _gadget_ah(big) - 10.0
 		var th: float = minf(th_w, th_h)
 		if th > best_th + 0.5:
 			best_th = th
 			best_c = cols
-	return [best_c, clampf(best_th, 36.0, 150.0)]
+	return [best_c, clampf(best_th, 30.0, 150.0)]
 
 func _gadget_h(big: bool, _compact: bool) -> float:
 	return float(_gadget_layout(big)[1])
@@ -4409,7 +4404,7 @@ func _gadget_row(k: String, left: int, big := false, compact := false) -> Contro
 	tile.add_theme_constant_override("separation", 2)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(th * 1.92, th)
+	b.custom_minimum_size = Vector2(th * GTOK, th)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b.disabled = cur_lv == 0 and left < 1
 	b.tooltip_text = "%s: %s" % [SledGame.gadget_name(k), SledGame.GADGETS[k][2]]
@@ -4428,7 +4423,7 @@ func _gadget_row(k: String, left: int, big := false, compact := false) -> Contro
 	tile.add_child(b)
 	var ar := HBoxContainer.new()
 	ar.add_theme_constant_override("separation", 2)
-	ar.custom_minimum_size = Vector2(th * 1.92, ah)
+	ar.custom_minimum_size = Vector2(th * GTOK, ah)
 	ar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for i in 3:
@@ -4552,6 +4547,12 @@ func _play_gadget_fx(gfx: Array) -> void:
 				pass    # l'arpione si vede già a inizio turno (nel replay sì, all'inizio della corsa)
 			"boost":
 				board.boost_fx(int(g["pid"]), int(g.get("lv", 1)))
+			"ghost":
+				board.ghost_fx(int(g["pid"]), int(g["cell"]))
+			"burst":
+				board.burst_fx(int(g["pid"]), g.get("shots", []))
+			"bounce":
+				board.bounce_fx(int(g["pid"]), int(g.get("cell", -1)), g.get("dir", Vector2.ZERO))
 			"missile":
 				await board.missile_fx(g.get("cells", []), String(g.get("res", "")), int(g.get("pid", -1)), g.get("defl", []))
 			"blast":
@@ -4588,6 +4589,12 @@ func _replay_gfx(g: Dictionary, mines_now: Dictionary) -> Dictionary:
 			board.hook_fx(int(g["pid"]), int(g["to"]), int(g.get("lv", 1)), true)
 		"boost":
 			board.boost_fx(int(g["pid"]), int(g.get("lv", 1)))
+		"ghost":
+			board.ghost_fx(int(g["pid"]), int(g["cell"]))
+		"burst":
+			board.burst_fx(int(g["pid"]), g.get("shots", []))
+		"bounce":
+			board.bounce_fx(int(g["pid"]), int(g.get("cell", -1)), g.get("dir", Vector2.ZERO))
 		"emp":
 			board.emp_fx(int(g["cell"]))
 		"pop":

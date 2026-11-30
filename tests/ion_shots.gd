@@ -37,7 +37,7 @@ func _run() -> void:
 	if OS.get_environment("ST_SHIP0") != "":
 		var c := ShipBuild.sanitize(ShipBuild.PRESETS[int(OS.get_environment("ST_SHIP0"))])
 		if OS.get_environment("ST_ALLG") == "1":
-			c = {"name": "Tutto montato", "hull": 0, "eng": 0, "mt": 0, "bat": 0, "g": ["sn", "mi", "ms", "em", "sc", "si", "sh", "ra", "cm", "iv", "ec", "nb", "an", "bo", "ho"]}
+			c = {"name": "Tutto montato", "hull": 0, "eng": 0, "mt": 0, "bat": 0, "g": ["sn", "mi", "ms", "em", "sc", "rf", "sh", "ra", "cm", "ec", "nb", "an", "bo", "ho", "bl", "st", "sa", "df"]}
 		c["name"] = "Falco del deserto"
 		main.setup_ship[0] = c
 	main.start_game()
@@ -47,8 +47,12 @@ func _run() -> void:
 	main._take_slot(main.game.free_slots()[0])
 	await until(["energy"])
 	await wait(1.0)
+	if OS.get_environment("ST_ALLG") == "1":
+		main.cur.mounted = SledGame.GADGET_ORDER.duplicate()
+		main._refresh()
+		await wait(0.5)
 	await shot("03_energy")
-	main.en_draft = {"iv": 1, "sh": 1, "ra": 1, "bo": 1, "sn": 1, "snt": main.game.players[1].id}
+	main.en_draft = {"sh": 1, "ra": 1, "bo": 1, "sn": 1, "snt": main.game.players[1].id}
 	main._refresh()
 	await wait(1.2)
 	await shot("04_energy_sel")

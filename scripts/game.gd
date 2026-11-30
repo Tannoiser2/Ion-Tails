@@ -82,23 +82,23 @@ const GADGETS := {
 	"sn": ["Cecchino", "Attacchi", "spara alla navetta scelta quando finisce la mossa (mira 55% con 1 punto, 80% con 2, 95% con 3); sbaglia più spesso se il bersaglio va veloce o sta lontano dalle pareti. Mezzo danno; con 3 punti il colpo fa un danno intero"],
 	"mi": ["Mine", "Attacchi", "una mina (1 punto), due (2) o tre (3) sulle caselle che ti lasci dietro: chi ci passa prende mezzo danno"],
 	"ms": ["Missile", "Attacchi", "a fine mossa spara dritto davanti nella tua corsia: gittata 5 caselle (1 punto), 7 (2) o 10 (3). Mezzo danno"],
-	"sh": ["Scudo", "Difese", "toglie il 40% (1 punto), l'80% (2) o tutta (3) la mira dei cecchini; i missili da dietro li ferma il 20%, 40% o 60% delle volte"],
+	"em": ["Impulso EMP", "Attacchi", "a fine mossa spegne per il resto del turno scudo, CME, radar, esca e campo di distorsione delle navette entro 1 casella (1 punto), 2 (2) o 3 (3)"],
+	"sc": ["Scia di sabbia", "Attacchi", "dietro di te restano cumuli di sabbia a cono (costa 2 punti di velocità entrarci): 1 punto = la casella dietro di te; 2 = anche le 3 della fila dietro; 3 = anche le 5 della terza fila"],
+	"rf": ["Raffica ionica", "Attacchi", "a fine mossa colpisce 1 (1 punto), 2 (2) o 3 (3) navette davanti a te entro 6 caselle, mezzo danno ciascuna; contro lo scudo è del tutto inutile"],
+	"sh": ["Scudo", "Difese", "toglie il 40% (1 punto), l'80% (2) o tutta (3) la mira dei cecchini; i missili da dietro li ferma il 20%, 40% o 60% delle volte; annulla la raffica ionica"],
 	"ra": ["Radar", "Difese", "rivela le mine fino a 6 caselle davanti a te (1 punto), 12 (2) o 24 (3), e quelle appena dietro; vede anche le navette invisibili in quel raggio"],
 	"cm": ["CME", "Difese", "contromisure contro i missili: con 1 punto il missile cambia di una corsia (verso un'altra navetta se ce n'è una a tiro, altrimenti a caso); con 2 di al massimo due corsie; con 3 esplode e fa mezzo danno a chi l'ha sparato"],
-	"iv": ["Invisibilità", "Difese", "sparisci alla vista degli altri per 1, 2 o 3 turni (come i punti spesi): cecchini, missili, arpione e blast non ti trovano, ma tu puoi continuare a sganciare mine e sparare"],
-	"bo": ["Postbruciatore", "Movimento", "+2 alla velocità di questa mossa (1 punto), +3 (2) o +4 (3); conta anche per i limiti delle curve"],
-	"ho": ["Arpione", "Movimento", "appena tutti hanno scelto, tira subito indietro di 1, 2 o 3 caselle (come i punti spesi) la navetta più vicina davanti a te (fino a 6 passi)"],
-	"bl": ["Blast ionico", "Movimento", "a fine turno, dopo che tutti hanno mosso, un'onda dalla tua casella spinge di una corsia, lontano da te, tutte le navette entro 1 casella (1 punto), 2 (2) o 3 (3); chi sbatte contro il bordo prende mezzo danno"],
-	"em": ["Impulso EMP", "Attacchi", "a fine mossa spegne per il resto del turno scudo, CME, radar, esca e ancora delle navette entro 1 casella (1 punto), 2 (2) o 3 (3)"],
-	"sc": ["Scia di sabbia", "Attacchi", "dietro di te resta sabbia a cono (costa 2 punti di velocità entrarci): 1 punto = la casella dietro; 2 = le prime 2 caselle; 3 = le prime 3. Il cono si allarga di una corsia per lato a ogni casella"],
-	"si": ["Sifone ionico", "Attacchi", "appena tutti hanno scelto, ruba 1 punto gadget (1 punto), 2 (2) o 3 (3) a ciascuna navetta adiacente alla tua (anche in diagonale, davanti o dietro) e li prende per te"],
-	"ec": ["Esca olografica", "Difese", "un tuo doppio olografico: il primo missile che ti arriva colpisce l'esca (1 punto); con 2 punti anche i cecchini mirano all'esca; con 3 l'esca regge due missili"],
+	"ec": ["Esca olografica", "Difese", "un tuo doppione ghost compare in una casella libera accanto a te: il primo missile che ti arriva colpisce l'esca (1 punto); con 2 punti anche i cecchini mirano all'esca; con 3 l'esca regge due missili"],
 	"nb": ["Nanobot", "Difese", "a fine mossa riparano mezzo danno (1 punto), un danno intero (2) o un danno e mezzo (3)"],
-	"an": ["Ancora magnetica", "Difese", "per questo turno arpione e blast ionico non ti spostano (1 punto); con 2 punti il sifone non ti ruba punti; con 3 l'EMP non spegne le tue difese"],
+	"an": ["Campo di distorsione", "Difese", "per questo turno arpione e onda d'urto non ti spostano (1 punto); con 2 punti nemmeno il deflettore inerziale; con 3 l'EMP non spegne le tue difese"],
+	"bo": ["Postbruciatore", "Movimento", "+2 alla velocità di questa mossa (1 punto), +3 (2) o +4 (3); conta anche per i limiti delle curve"],
+	"ho": ["Arpione", "Movimento", "appena tutti hanno scelto aggancia la navetta più vicina davanti a te (fino a 6 passi): con 1 punto la tira indietro di 2 caselle; con 2 punti anche la tua navetta avanza di 2; con 3 vi scambiate di posto"],
+	"bl": ["Onda d'urto", "Movimento", "a fine turno, dopo che tutti hanno mosso, un'onda dalla tua casella spinge di una corsia, lontano da te, tutte le navette entro 1 casella (1 punto), 2 (2) o 3 (3); chi sbatte contro il bordo prende mezzo danno"],
 	"st": ["Stabilizzatori", "Movimento", "+1, +2 o +3 al limite delle curve in questa mossa"],
 	"sa": ["Salto gravitazionale", "Movimento", "in questa mossa scavalchi le altre navette (1 punto); con 2 punti salti anche sopra le mine; con 3 la sabbia non ti rallenta"],
+	"df": ["Deflettore inerziale", "Movimento", "1 punto: se urti un'altra navetta rimbalzi morbido, senza danni; 2: anche contro i bordi; 3: come 2, e l'altra navetta viene spostata di una corsia e prende un danno"],
 }
-const GADGET_ORDER := ["sn", "mi", "ms", "em", "sc", "si", "sh", "ra", "cm", "iv", "ec", "nb", "an", "bo", "ho", "bl", "st", "sa"]
+const GADGET_ORDER := ["sn", "mi", "ms", "em", "sc", "rf", "sh", "ra", "cm", "ec", "nb", "an", "bo", "ho", "bl", "st", "sa", "df"]
 ## Livello massimo diverso da MAX_LEVEL
 const LEVEL_CAP := {}
 const CATEGORIES := ["Attacchi", "Difese", "Movimento"]
@@ -1127,13 +1127,12 @@ func apply_alloc(p: Player, a: Dictionary) -> void:
 	var c := alloc_cost(clean)
 	p.energy -= c
 	p.spent += c
-	if clean.has("iv"):
-		p.invis_until = max(p.invis_until, round_n + int(clean["iv"]) - 1)
 	if clean.has("ra") and p.cell >= 0:
 		clean["ra0"] = int(cell(p.cell)["togo"])
 	p.al = clean
 
-## Dopo le scelte di tutti: l'arpione rallenta subito il bersaglio per questo turno.
+## Dopo le scelte di tutti: l'arpione agisce subito. 1 punto: tira indietro di 2 caselle la navetta
+## davanti; 2: in più la tua navetta avanza di 2; 3: le due navette si scambiano di posto.
 func apply_hooks() -> Array:
 	var out := []
 	for p in players:
@@ -1141,50 +1140,49 @@ func apply_hooks() -> Array:
 		if lv <= 0 or not racing(p):
 			continue
 		var t := hook_target(p)
-		if t != null and level(t.al, "an") > 0:
+		if t == null:
+			continue
+		if level(t.al, "an") > 0:
 			p.al["hot"] = t.id
 			p.al["hon"] = 0
-			out.append({"by": p, "to": t, "lv": lv, "n": 0, "anchor": true})
-		elif t != null:
-			var occ := {}
-			for q in players:
-				if not q.wrecked and q.cell >= 0:
-					occ[q.cell] = true
+			out.append({"by": p, "to": t, "lv": lv, "n": 0, "fwd": 0, "swap": false, "anchor": true})
+			continue
+		var occ := {}
+		for q in players:
+			if not q.wrecked and q.cell >= 0:
+				occ[q.cell] = true
+		var n := 0
+		var fwd := 0
+		var swap := false
+		if lv >= 3:
+			var tc := t.cell
+			t.cell = p.cell
+			p.cell = tc
+			swap = true
+			n = 1
+		else:
 			var c := t.cell
-			var n := 0
-			for k in lv:
+			for k in 2:
 				var b := _straight_back(c)
 				if b < 0 or occ.has(b):
 					break
 				c = b
 				n += 1
+			occ.erase(t.cell)
+			occ[c] = true
 			t.cell = c
-			p.al["hot"] = t.id
-			p.al["hon"] = n
-			out.append({"by": p, "to": t, "lv": lv, "n": n})
-	return out
-
-## Sifone ionico: chi l'ha scelto ruba subito punti gadget alla navetta più vicina.
-func apply_siphons() -> Array:
-	var out := []
-	for p in players:
-		var lv := level(p.al, "si")
-		if lv <= 0 or not racing(p) or p.cell < 0:
-			continue
-		var near1 := _near_cells(p.cell, 1)
-		var found := false
-		for q in _on_track(p):
-			if q.finish_round != 0 or not can_see(p, q) or not near1.has(q.cell):
-				continue
-			if q.energy <= 0 or level(q.al, "an") >= 2:
-				continue
-			var n: int = min(q.energy, clampi(lv, 1, 3))
-			q.energy -= n
-			p.energy += n
-			out.append({"by": p, "to": q, "n": n})
-			found = true
-		if not found:
-			out.append({"by": p, "to": null, "n": 0})
+			if lv >= 2:
+				var pc: int = p.cell
+				for k in 2:
+					var f := _straight(pc)
+					if f < 0 or occ.has(f):
+						break
+					pc = f
+					fwd += 1
+				p.cell = pc
+		p.al["hot"] = t.id
+		p.al["hon"] = n if not swap else 3
+		out.append({"by": p, "to": t, "lv": lv, "n": n, "fwd": fwd, "swap": swap})
 	return out
 
 ## Altre navette in pista (non distrutte).
@@ -1412,6 +1410,42 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 	if not path.is_empty():
 		p.cell = end
 	var halves := 0          # i gadget fanno mezzi danni (due mezzi = un danno)
+	# deflettore inerziale: rimbalzo morbido contro le navette (1), anche contro i bordi (2), spinge e danneggia l'altra (3)
+	var df := level(p.al, "df")
+	if df > 0:
+		var cr := String(o.get("crash", ""))
+		var bounced := false
+		if cr == "sled" or cr == "bump" or bool(o.get("half", false)):
+			bounced = true
+			var hc := int(o.get("hit_cell", -1))
+			o["crash"] = ""
+			o["half"] = false
+			o.erase("yield_to")
+			msgs.append("il deflettore inerziale fa rimbalzare la navetta senza danni")
+			if df >= 3 and hc >= 0:
+				var vic: Player = null
+				for q in players:
+					if q != p and not q.wrecked and q.cell == hc:
+						vic = q
+				if vic != null:
+					var side := _away_side(end, vic)
+					var nn := int(cell(vic.cell).get(side, -1))
+					var occ2 := {}
+					for q in players:
+						if not q.wrecked and q.cell >= 0:
+							occ2[q.cell] = true
+					if nn >= 0 and not occ2.has(nn) and level(vic.al, "an") < 2:
+						vic.cell = nn
+					add_dent(vic, 1)
+					_fix_record_end(vic)
+					msgs.append("l'urto sposta %s e le fa un danno" % vic.name)
+		elif cr == "edge" and df >= 2:
+			bounced = true
+			o["crash"] = ""
+			o["dents"] = maxi(0, int(o.get("dents", 0)) - 1)
+			msgs.append("il deflettore inerziale fa rimbalzare la navetta sul bordo senza danni")
+		if bounced:
+			gfx.append({"k": "bounce", "pid": p.id, "cell": end})
 	var bo := level(p.al, "bo")
 	if bo > 0 and not path.is_empty():
 		msgs.append("postbruciatore (+%d)" % int(BOOST_VALUES[clampi(bo, 1, 3) - 1]))
@@ -1483,6 +1517,49 @@ func _gadgets_after_move(p: Player, o: Dictionary, msgs: Array) -> void:
 		r["k"] = "missile"
 		r["by"] = p.id
 		gfx.append(r)
+	# esca olografica: un doppione ghost in una casella libera accanto
+	if level(p.al, "ec") > 0 and not p.wrecked:
+		var occ3 := {}
+		for q in players:
+			if not q.wrecked and q.cell >= 0:
+				occ3[q.cell] = true
+		var cand := []
+		for side in ["side_l", "side_r"]:
+			var sc2 := int(cell(end).get(side, -1))
+			if sc2 >= 0 and not occ3.has(sc2):
+				cand.append(sc2)
+		for fw in cell(end).get("fwd", []):
+			if not occ3.has(int(fw)):
+				cand.append(int(fw))
+		if not cand.is_empty():
+			var gc: int = cand[rng.randi_range(0, cand.size() - 1)]
+			p.al["ecc"] = gc
+			gfx.append({"k": "ghost", "pid": p.id, "cell": gc})
+	# raffica ionica: colpisce le navette davanti entro 6 caselle (inutile contro lo scudo)
+	var rf := level(p.al, "rf")
+	if rf > 0:
+		var tg := []
+		var my_t := int(cell(end)["togo"])
+		for q in _on_track(p):
+			if q.finish_round != 0 or not can_see(p, q):
+				continue
+			var dd: int = my_t - int(cell(q.cell)["togo"])
+			if dd >= 1 and dd <= 6:
+				tg.append([q, dd])
+		tg.sort_custom(func(x, y): return int(x[1]) < int(y[1]))
+		var shots := []
+		for i in mini(rf, tg.size()):
+			var q: Player = tg[i][0]
+			if level(q.al, "sh") > 0:
+				msgs.append("lo scudo di %s annulla la raffica ionica" % q.name)
+				shots.append({"to": q.id, "res": "shield"})
+			else:
+				add_half_dent(q)
+				msgs.append("la raffica ionica colpisce %s (mezzo danno)%s" % [q.name, ": va in pezzi!" if q.wrecked else ""])
+				shots.append({"to": q.id, "res": "hit"})
+		if tg.is_empty():
+			msgs.append("la raffica ionica non trova nessuno a tiro")
+		gfx.append({"k": "burst", "pid": p.id, "shots": shots})
 	# impulso EMP: spegne le difese delle navette vicine
 	var em := level(p.al, "em")
 	if em > 0:
@@ -1555,7 +1632,7 @@ func apply_round_blasts() -> Array:
 			if q.finish_round == 0 and can_see(p, q) and near.has(q.cell):
 				hit.append(q)
 		if hit.is_empty():
-			msgs.append("il blast ionico non trova nessuno")
+			msgs.append("l'onda d'urto non trova nessuno")
 			gfx.append({"k": "blast", "pid": p.id, "to": -1, "cell": end, "n": 0})
 		var occ := {}
 		for q in players:
@@ -1583,11 +1660,11 @@ func apply_round_blasts() -> Array:
 				_fix_record_end(t)
 			if crashed:
 				_fix_record_end(t)
-				msgs.append("il blast ionico scaraventa %s contro il bordo (mezzo danno)" % t.name)
+				msgs.append("l'onda d'urto scaraventa %s contro il bordo (mezzo danno)" % t.name)
 			elif moved:
-				msgs.append("il blast ionico sposta %s di una corsia" % t.name)
+				msgs.append("l'onda d'urto sposta %s di una corsia" % t.name)
 			else:
-				msgs.append("il blast ionico non riesce a spostare %s" % t.name)
+				msgs.append("l'onda d'urto non riesce a spostare %s" % t.name)
 			gfx.append({"k": "blast", "pid": p.id, "to": t.id, "from": from_c, "cell": t.cell, "crash": crashed, "n": moved})
 		if not msgs.is_empty():
 			log_text += " — " + "; ".join(msgs)
@@ -1710,9 +1787,6 @@ func ai_alloc(p: Player) -> Dictionary:
 			cm_v = max(cm_v, 1.3)
 	if cm_v > 0.0:
 		opts.append(["cm", cm_v, 1, -1])
-	# INVISIBILITÀ: in testa e già malconcia, o con tanti inseguitori armati
-	if not invisible(p) and (rank == 0 and (p.dents >= 2 or threat >= 3)):
-		opts.append(["iv", 1.0 + 0.3 * p.dents, 1, -1])
 	# RADAR: ci sono mine in pista e non sono mie
 	var foreign := 0
 	for mc in mines:
@@ -1754,11 +1828,20 @@ func ai_alloc(p: Player) -> Dictionary:
 			close_behind += 1
 	if close_behind > 0:
 		opts.append(["sc", 0.8 + 0.3 * close_behind, 2 if close_behind > 1 else 1, -1])
-	# SIFONE: qualcuno vicino con molti punti
-	for q in _on_track(p):
-		if q.finish_round == 0 and q.energy >= 3 and abs(my_togo - int(cell(q.cell)["togo"])) <= 1:
-			opts.append(["si", 1.0 + 0.05 * q.energy, 2 if q.energy >= 5 else 1, -1])
-			break
+	# RAFFICA: navette davanti a tiro
+	var rf_n := 0
+	for x in vis_ahead:
+		if int(x[1]) <= 6:
+			rf_n += 1
+	if rf_n > 0:
+		opts.append(["rf", 0.8 + 0.4 * rf_n, mini(rf_n, 3), -1])
+	# DEFLETTORE: traffico vicino davanti (rischio urto)
+	var tight := 0
+	for x in vis_ahead:
+		if int(x[1]) <= 2:
+			tight += 1
+	if tight > 0:
+		opts.append(["df", 0.7 + 0.3 * tight, 2 if tight > 1 else 1, -1])
 	# SALTO: traffico davanti a breve distanza
 	var blockers := 0
 	for x in ahead:

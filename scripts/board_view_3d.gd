@@ -372,12 +372,124 @@ func _sapling_model(variant := 0) -> Node3D:
 	n.add_child(blob)
 	return n
 
+## Cumuli di sabbia lasciati dalla scia (non fanno parte della pista): ne crea uno per ogni
+## casella con sabbia che non ha ancora un cumulo, con lo stesso meccanismo di quelli della pista.
+func _sync_sand_piles() -> void:
+	if _tiles == null:
+		return
+	for id in game.fresh.keys():
+		if _snow_nodes.has(int(id)) or int(id) >= course.cells.size():
+			continue
+		var pos := to3(course.cells[int(id)]["pos"], 0.0)
+		var root := MeshInstance3D.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(id) * 17 + 3
+		var m := TeamModel.mat(Color("d9b873").lerp(Color("c99a58"), rng.randf()), 0.97)
+		for k in 6:
+			var b := MeshInstance3D.new()
+			var sp := SphereMesh.new()
+			sp.radius = rng.randf_range(0.06, 0.11)
+			sp.height = sp.radius * rng.randf_range(0.9, 1.4)
+			sp.radial_segments = 8
+			sp.rings = 4
+			b.mesh = sp
+			b.material_override = m
+			b.position = pos + Vector3(rng.randf_range(-0.15, 0.15), sp.height * 0.3, rng.randf_range(-0.17, 0.17))
+			b.scale = Vector3(1.4, 0.75, 1.4)
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(b)
+		root.set_meta("snow_center", pos)
+		_tiles.add_child(root)
+		_snow_nodes[int(id)] = root
+
+## Ghost dell'esca olografica: sagoma azzurra trasparente su una casella accanto alla navetta.
+var _ghosts := []
+func ghost_fx(pid: int, cell_id: int) -> void:
+	if not _teams.has(pid) or course == null or cell_id < 0:
+		return
+	var p = game.player_by_id(pid)
+	var tm := TeamModel.new()
+	tm.build(p.color, p.model if p.model >= 0 else p.seat)
+	tm.set_hidden(2)
+	add_child(tm)
+	tm.position = to3(course.cells[cell_id]["pos"], 0.0)
+	tm.rotation.y = -yaw_of(_heading_of(cell_id))
+	tm.scale = Vector3.ONE * 0.01
+	_ghosts.append(tm)
+	var tw := create_tween()
+	tw.tween_property(tm, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	popup(tm.position + Vector3(0, 0.2, 0), "ESCA", C_BLOCK)
+	emp_fx_at(tm.position)
+	tw.tween_interval(4.5)
+	tw.tween_property(tm, "scale", Vector3.ONE * 0.01, 0.3)
+	tw.tween_callback(func():
+		_ghosts.erase(tm)
+		tm.queue_free())
+
+## Raffica ionica: tre dardi azzurri dalla navetta verso ogni bersaglio.
+func burst_fx(pid: int, shots: Array) -> void:
+	if not _teams.has(pid):
+		return
+	var from := ship_pos(pid) + Vector3(0, 0.02, 0)
+	if shots.is_empty():
+		popup(from, "RAFFICA: NESSUNO", C_MISS)
+		return
+	for sh in shots:
+		var to_pid := int(sh["to"])
+		if not _teams.has(to_pid):
+			continue
+		var to := ship_pos(to_pid)
+		var d3 := to - from
+		var up := d3.normalized()
+		var x := up.cross(Vector3.UP)
+		if x.length() < 0.01:
+			x = Vector3.RIGHT
+		x = x.normalized()
+		for i in 3:
+			var dart := MeshInstance3D.new()
+			dart.mesh = TeamModel.cyl(0.0, 0.035, 0.22, 6)
+			var dm := TeamModel.glow(Color("6fd8ff"), 2.2, 0.95)
+			dart.material_override = dm
+			dart.basis = Basis(x, up, x.cross(up).normalized())
+			var off := x * (float(i) - 1.0) * 0.07
+			dart.position = from + off
+			dart.visible = false
+			_fx.add_child(dart)
+			var tw := create_tween()
+			tw.tween_interval(0.12 * i)
+			tw.tween_callback(func(): dart.visible = true)
+			tw.tween_property(dart, "position", to + off, 0.28)
+			tw.tween_callback(dart.queue_free)
+		var res := String(sh.get("res", "hit"))
+		var res_t := get_tree().create_timer(0.5)
+		res_t.timeout.connect(func():
+			if res == "shield":
+				emp_fx_at(ship_pos(to_pid))
+				popup(ship_pos(to_pid), "SCUDO: RAFFICA INUTILE", C_BLOCK)
+			else:
+				_blast_at(ship_pos(to_pid), 0.45)
+				popup(ship_pos(to_pid), "RAFFICA", C_HIT)
+				if _teams.has(to_pid):
+					(_teams[to_pid]["node"] as TeamModel).shake(0.8))
+	spark(from, Color("8af6ff"), 0.6)
+
+## Deflettore inerziale: rimbalzo morbido (anello azzurro, sobbalzo, niente danni).
+func bounce_fx(pid: int, cell_id: int, dir: Vector2) -> void:
+	if not _teams.has(pid):
+		return
+	var at := ship_pos(pid)
+	emp_fx_at(at)
+	puff(at + Vector3(0, 0.05, 0), 0.6)
+	(_teams[pid]["node"] as TeamModel).shake(0.5)
+	popup(at, "RIMBALZO", C_GOOD)
+
 ## Ricostruisce segnalini, destinazioni, massi e scritte.
 func redraw() -> void:
 	if course == null or _marks == null:
 		return
 	# cumuli di sabbia: visibili finché nessuno ci è passato
 	if game:
+		_sync_sand_piles()
 		for id in _snow_nodes:
 			var sn: MeshInstance3D = _snow_nodes[id]
 			var alive: bool = game.fresh.has(id) and not _snow_gone.has(id)
@@ -1353,7 +1465,7 @@ func blast_fx(pid: int, to_pid: int, crash := false, n := 1) -> void:
 			tw.chain().tween_callback(r.queue_free)
 		spark(at, Color("8af6ff"), 0.8)
 		if to_pid < 0:
-			popup(at, "BLAST IONICO: NESSUNO", C_MISS)
+			popup(at, "ONDA D'URTO: NESSUNO", C_MISS)
 	if to_pid < 0:
 		return
 	emp_fx_at(ship_pos(to_pid))
@@ -1361,11 +1473,11 @@ func blast_fx(pid: int, to_pid: int, crash := false, n := 1) -> void:
 		(_teams[to_pid]["node"] as TeamModel).shake(0.8)
 	if crash:
 		_blast_at(ship_pos(to_pid), 0.5)
-		popup(ship_pos(to_pid), "BLAST: CONTRO IL BORDO", C_HIT)
+		popup(ship_pos(to_pid), "ONDA: CONTRO IL BORDO", C_HIT)
 	elif n > 0:
-		popup(ship_pos(to_pid), "BLAST: SPINTA", C_GOOD)
+		popup(ship_pos(to_pid), "ONDA: SPINTA", C_GOOD)
 	else:
-		popup(ship_pos(to_pid), "BLAST: BLOCCATA", C_MISS)
+		popup(ship_pos(to_pid), "ONDA: BLOCCATA", C_MISS)
 
 func emp_fx_at(at: Vector3) -> void:
 	var r := _ring(0.25, Color("8af6ff"), 0.03)

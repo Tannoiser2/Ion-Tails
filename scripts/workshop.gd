@@ -7,7 +7,7 @@ extends VBoxContainer
 signal closed
 
 var main                       # la scena principale (campi di testo, token, rete)
-const TOKEN_ASPECT := 1.92
+const TOKEN_ASPECT := 4.0
 
 var land := true
 var cfg: Dictionary = {}       # navetta in costruzione
@@ -133,9 +133,7 @@ func _build() -> void:
 		pc.add_child(cv)
 		var hb := VBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
-		var ct: TextureRect = main._gadget_img("cat_" + cat.to_lower(), 24)
-		ct.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		hb.add_child(ct)
+		hb.add_child(GadgetBar.make(cat, 30.0))
 		var grid := GridContainer.new()
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.columns = 3
@@ -153,11 +151,7 @@ func _build() -> void:
 			var w: float = grid.size.x
 			if w < 50.0:
 				return
-			var nc := 6
-			for c in ([2, 3, 4, 6] if land else [4]):
-				if not land or ((w - 4.0 * (c - 1)) / c) / TOKEN_ASPECT <= 112.0:
-					nc = c
-					break
+			var nc := 3
 			if grid.columns != nc:
 				grid.columns = nc
 			var th: float = ((w - 4.0 * (nc - 1)) / nc) / TOKEN_ASPECT

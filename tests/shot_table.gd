@@ -70,7 +70,7 @@ func _init() -> void:
 				await create_timer(0.5).timeout
 			elif main.phase == "energy":
 				if not FileAccess.file_exists("/tmp/shots/ph_energy.png"):
-					main.en_draft = {"sn": 1, "snt": main.game.players[1].id, "iv": 2}
+					main.en_draft = {"sn": 1, "snt": main.game.players[1].id}
 					main._refresh()
 					await create_timer(0.8).timeout
 					root.get_texture().get_image().save_png("/tmp/shots/ph_energy.png")
