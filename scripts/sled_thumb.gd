@@ -5,8 +5,9 @@ extends SubViewportContainer
 var model: TeamModel
 var _vp: SubViewport
 var _cam: Camera3D
+var _dist := 1.49
 
-func _init(team: Color, w := 220, h := 62, seat := -1) -> void:
+func _init(team: Color, w := 220, h := 62, seat := -1, cfg := {}) -> void:
 	stretch = true
 	custom_minimum_size = Vector2(w, h)
 	size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -31,7 +32,7 @@ func _init(team: Color, w := 220, h := 62, seat := -1) -> void:
 	_vp.add_child(sun)
 	model = TeamModel.new()
 	_vp.add_child(model)
-	model.build(team, seat)
+	model.build(team, seat, cfg)
 	model.run = 1.0
 	model.rotation.y = deg_to_rad(-90)   # di profilo, verso destra
 	_cam = Camera3D.new()
@@ -49,8 +50,24 @@ var fit_mul := 1.0      # > 1: più margine attorno (anteprima che ruota)
 func _fit() -> void:
 	var asp: float = max(size.x, 1.0) / max(size.y, 1.0) if size.y > 0 else custom_minimum_size.x / custom_minimum_size.y
 	var h: float = max(FIT_H, FIT_W / asp) * fit_mul
-	var d := 1.49
+	var d := _dist
 	_cam.fov = rad_to_deg(2.0 * atan(h * 0.5 / d))
+
+## Cambia l'inquadratura (officina: più dall'alto, per vedere i gadget).
+func look_from(from: Vector3, at: Vector3) -> void:
+	_cam.transform = Transform3D(Basis.looking_at(at - from), from)
+	_dist = (at - from).length()
+	_fit()
+
+## Rimonta la navetta (officina: cambia una scelta) mantenendo la rotazione attuale.
+func rebuild(team: Color, seat: int, cfg: Dictionary) -> void:
+	var rot := model.rotation.y
+	model.queue_free()
+	model = TeamModel.new()
+	_vp.add_child(model)
+	model.build(team, seat, cfg)
+	model.run = 1.0
+	model.rotation.y = rot
 
 ## Rotazione lenta (officina): radianti al secondo, 0 = ferma di profilo.
 var spin := 0.0

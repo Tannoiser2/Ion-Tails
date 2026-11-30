@@ -107,12 +107,15 @@ static func cyl(r_top: float, r_bot: float, h: float, seg := 8) -> CylinderMesh:
 	return c
 
 ## Navetta del posto seat: il modello GLB se c'è, altrimenti quella costruita in codice.
-func build(team: Color, seat := -1) -> void:
+func build(team: Color, seat := -1, cfg := {}) -> void:
 	team_color = team
 	_phase = randf() * TAU
 	_rig = Node3D.new()
 	add_child(_rig)
 	_rig.position.y = HOVER
+	if not cfg.is_empty() and ModularPod.available():
+		_build_pod(cfg)
+		return
 	if seat >= 0 and seat < KEYS.size():
 		var path := "res://assets/models/ship_%s.glb" % KEYS[seat]
 		if ResourceLoader.exists(path):
@@ -167,6 +170,31 @@ func build(team: Color, seat := -1) -> void:
 	_shield.visible = false
 	if not _cables.is_empty():
 		_update_cables()
+
+## Navetta modulare dell'officina: scafo, motori, telaio, batteria e gadget come pezzi 3D.
+func _build_pod(cfg: Dictionary) -> void:
+	var pod := ModularPod.new()
+	pod.build_pod(cfg, team_color)
+	pod.position.y = -0.02
+	_rig.add_child(pod)
+	_glb = pod
+	for i in 2:
+		var nz: Dictionary = pod.nozzles[i]
+		var r: float = clamp(float(nz["r"]) * 0.8, 0.024, 0.06)
+		var e := Node3D.new()
+		e.position = Vector3(nz["pos"]) + pod.position
+		_rig.add_child(e)
+		var outer := _part(cyl(0.0, r, 0.3, 14), glow(Color("2f9dff"), 2.0, 0.6), Vector3(0, 0, 0.15), Vector3(PI / 2, 0, 0), e)
+		var core := _part(cyl(0.0, r * 0.5, 0.2, 10), glow(Color("e6fbff"), 3.0, 0.85), Vector3(0, 0, 0.1), Vector3(PI / 2, 0, 0), e)
+		_part(sph(r * 1.1), glow(Color("7fd4ff"), 2.5, 0.7), Vector3.ZERO, Vector3.ZERO, e)
+		_flames.append(outer)
+		_flame_cores.append(core)
+		_flame_mats.append(outer.material_override)
+		_engines.append([e, randf() * TAU])
+	_shield_mat = glow(Color("58d8ff"), 0.9, 0.26)
+	_shield = _part(sph(0.5), _shield_mat, Vector3(0, 0.08, 0.0), Vector3.ZERO, _rig)
+	_shield.scale = Vector3(0.8, 0.45, 1.15)
+	_shield.visible = false
 
 func _build_glb(path: String) -> void:
 	var ps: PackedScene = load(path)

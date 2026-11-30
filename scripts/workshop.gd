@@ -16,7 +16,7 @@ var msg := ""
 var _gal: Array = []
 var _gal_state := ""           # "", "loading", "ok", "error"
 var _preview: SledThumb
-var _preview_model := -99
+var _preview_sig := ""
 var _name_le: LineEdit
 
 func _init(m, is_land: bool, start: Dictionary = {}) -> void:
@@ -73,13 +73,16 @@ func _build() -> void:
 	lc.custom_minimum_size = Vector2(360 if land else 0, 0)
 	cols.add_child(lc)
 	var m := int(cfg.get("model", 0))
-	if _preview == null or _preview_model != m:
-		if _preview:
-			_preview.queue_free()
-		_preview = SledThumb.new(SledGame.COLORS[m], 360, 190, m)
+	var sig := "%d|%s" % [m, JSON.stringify([cfg.get("hull"), cfg.get("eng"), cfg.get("mt"), cfg.get("bat"), cfg.get("g")])]
+	if _preview == null:
+		_preview = SledThumb.new(SledGame.COLORS[m], 360, 250, m, cfg)
 		_preview.spin = 0.6
-		_preview.fit_mul = 1.9
-		_preview_model = m
+		_preview.fit_mul = 0.85
+		_preview.look_from(Vector3(0, 0.95, 1.05), Vector3(0, 0.03, 0))
+		_preview_sig = sig
+	elif _preview_sig != sig:
+		_preview.rebuild(SledGame.COLORS[m], m, cfg)
+		_preview_sig = sig
 	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var pv := PanelContainer.new()
 	pv.add_theme_stylebox_override("panel", UIKit.box(Color(0, 0, 0, 0.25), 14, UIKit.LINE, 1, 4))

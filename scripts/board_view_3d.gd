@@ -180,7 +180,7 @@ func setup(c: Course, g: SledGame) -> void:
 		add_child(_fx)
 	for p in g.players:
 		var tm := TeamModel.new()
-		tm.build(p.color, p.model if p.model >= 0 else p.seat)
+		tm.build(p.color, p.model if p.model >= 0 else p.seat, p.ship)
 		tm.visible = false
 		add_child(tm)
 		var lb := Label3D.new()
@@ -409,7 +409,7 @@ func ghost_fx(pid: int, cell_id: int) -> void:
 		return
 	var p = game.player_by_id(pid)
 	var tm := TeamModel.new()
-	tm.build(p.color, p.model if p.model >= 0 else p.seat)
+	tm.build(p.color, p.model if p.model >= 0 else p.seat, p.ship)
 	tm.set_hidden(2)
 	add_child(tm)
 	tm.position = to3(course.cells[cell_id]["pos"], 0.0)
