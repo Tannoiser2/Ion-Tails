@@ -29,6 +29,7 @@ class Player:
 	var slot := -1
 	var stalls := 0
 	var finish_round := 0      # giro in cui ha tagliato il traguardo (0 = non ancora)
+	var gsmart := true         # CPU che sceglie i gadget con la tattica nuova (false = la vecchia, per i confronti)
 	var smart := true          # CPU che guarda avanti le caratteristiche fanmade (false = la vecchia, per i confronti)
 	# --- Ion Tails: energia e gadget ---
 	var energy := 0            # punti gadget rimasti
@@ -984,6 +985,8 @@ func ai_score(p: Player, m: Dictionary, o: Dictionary, n_cards: int) -> float:
 		if run < max(S2, 1):
 			s -= 6.0 * (max(S2, 1) - run)
 	s -= abs(d2) * 1.5 + n_cards * 0.5
+	if energy_on and p.gsmart and not p.al.is_empty():
+		s += _ai_gadget_bonus(p, o)
 	return s + randf() * 3.0
 
 ## Uno sguardo al turno dopo, sulle caratteristiche fanmade: velocità sprecata in salita,
@@ -1696,6 +1699,8 @@ func _rounds_left(p: Player) -> float:
 ## Scelta dei gadget per la CPU (usa randf, non il generatore della partita: online la fa
 ## solo chi ha creato la stanza e la pubblica). Spende in modo da arrivare in fondo.
 func ai_alloc(p: Player) -> Dictionary:
+	if p.gsmart:
+		return _ai_alloc_tactic(p)
 	var a := {}
 	if p.energy <= 0 or p.cell < 0:
 		return a
@@ -1868,3 +1873,365 @@ func ai_alloc(p: Player) -> Dictionary:
 	if not alloc_ok(p, a):
 		return {}
 	return a
+
+# ---------- CPU: tattica dei gadget ----------
+## Pesi dei gadget nella tattica (tarati con tests/gadget_duel.gd).
+static var ai_tune := {"bo": 0.6, "sh": 1.4}
+## Quanto conta colpire o rallentare q per p: molto chi sta davanti (di più il primo), abbastanza
+## chi tallona, quasi niente chi è lontano dietro. d = passi di distacco (positivo = q davanti).
+func _ai_importance(p: Player, q: Player, d: int, leader: Player, endgame: bool) -> float:
+	var v := 0.3
+	if d > 0:
+		v = 1.3 + (0.3 if q == leader else 0.0)
+		if endgame:
+			v *= 1.3
+	elif -d <= 5:
+		v = 0.8
+	# un altro mezzo danno la distrugge
+	if q.dents >= q.max_dents and q.half:
+		v += 1.5
+	elif q.dents >= q.max_dents:
+		v += 0.5
+	return v
+
+func _ai_can(q: Player, k: String) -> bool:
+	return q.mounted.has(k) and q.energy >= 1 and racing(q)
+
+## Scelta tattica: ogni gadget montato riceve un valore per livello secondo la situazione
+## (posizione in gara, distacchi, danni, gadget montati dagli avversari, curve, mine), poi
+## si prendono quelli che valgono più dei punti che costano. I punti devono durare fino al
+## traguardo; nel finale si spende tutto.
+func _ai_alloc_tactic(p: Player) -> Dictionary:
+	var a := {}
+	if p.energy <= 0 or p.cell < 0:
+		return a
+	var R := _rounds_left(p)
+	var wealth: float = float(p.energy) / R
+	var endgame := R <= 3.0
+	var thr: float = clamp(1.55 - 0.75 * min(wealth, 1.4), 0.5, 1.5)
+	var cap: int = mini(p.energy, 3)
+	if R <= 1.6:
+		thr = 0.3
+		cap = mini(p.energy, 6)
+	elif endgame:
+		thr = min(thr, 0.65)
+		cap = mini(p.energy, 4)
+	var order := race_order()
+	var rank := order.find(p)
+	var c0 := cell(p.cell)
+	var my_togo := int(c0["togo"])
+	var my_lat := float(c0.get("lat", 0.0))
+	var lane: float = course.lane_w
+	var ahead := []     # [navetta, passi], dalla più vicina
+	var behind := []
+	for q in _on_track(p):
+		if q.finish_round != 0:
+			continue
+		var d: int = my_togo - int(cell(q.cell)["togo"])
+		if d > 0:
+			ahead.append([q, d])
+		elif d < 0:
+			behind.append([q, -d])
+	ahead.sort_custom(func(x, y): return int(x[1]) < int(y[1]))
+	behind.sort_custom(func(x, y): return int(x[1]) < int(y[1]))
+	var vis_ahead := ahead.filter(func(x): return can_see(p, x[0]))
+	var leader: Player = null
+	for q in order:
+		if racing(q):
+			leader = q
+			break
+	var hp_left: int = p.max_dents - p.dents       # danni interi che regge ancora
+	var dv: float = 1.0 + 0.4 * p.dents            # quanto mi costa mezzo danno
+	if hp_left <= 0:
+		dv *= 2.2
+	elif hp_left == 1:
+		dv *= 1.5
+	var opts := []      # [chiave, livello, valore, bersaglio]
+	var has := func(k: String) -> bool: return p.mounted.has(k)
+	# ---- ATTACCHI ----
+	if has.call("sn"):
+		for x in vis_ahead + behind:
+			var q: Player = x[0]
+			if not can_see(p, q):
+				continue
+			var d: int = int(x[1]) if ahead.has(x) else -int(x[1])
+			var imp := _ai_importance(p, q, d, leader, endgame)
+			var edge := int(edge_info(q.cell)[0])
+			var guard := 1.0
+			if _ai_can(q, "sh"):
+				guard *= 0.75
+			if _ai_can(q, "ec"):
+				guard *= 0.9
+			for lv in [1, 2, 3]:
+				var ch := sniper_chance(lv, 5, edge, 0) * guard
+				opts.append(["sn", lv, ch * imp * (2.0 if lv == 3 else 1.0), q.id])
+	if has.call("ms") and not vis_ahead.is_empty():
+		# il missile parte dritto dopo la mia mossa: serve qualcuno davanti a tiro
+		for lv in [1, 2, 3]:
+			var best := 0.0
+			for x in vis_ahead:
+				var q: Player = x[0]
+				var d := int(x[1])
+				if d + 1 > int(MISSILE_RANGES[lv - 1]) + 2:
+					continue
+				var dl: float = absf(float(cell(q.cell).get("lat", 0.0)) - my_lat) / lane
+				var ph: float = clamp(0.7 - 0.12 * dl, 0.3, 0.7)
+				if d + 2 > int(MISSILE_RANGES[lv - 1]):
+					ph *= 0.6
+				if _ai_can(q, "cm") or _ai_can(q, "ec"):
+					ph *= 0.65
+				best = max(best, ph * _ai_importance(p, q, d, leader, endgame))
+			if best > 0.0:
+				opts.append(["ms", lv, best, -1])
+	if has.call("rf") and not vis_ahead.is_empty():
+		var vals := []
+		for x in vis_ahead:
+			if int(x[1]) <= 6:
+				var q: Player = x[0]
+				vals.append(0.7 * _ai_importance(p, q, int(x[1]), leader, endgame) * (0.55 if _ai_can(q, "sh") else 1.0))
+		var tot := 0.0
+		for i in mini(vals.size(), 3):
+			tot += float(vals[i])
+			opts.append(["rf", i + 1, tot, -1])
+	if has.call("mi") and not behind.is_empty():
+		# mine: servono inseguitori; chi è ultimo non le usa
+		var foll := 0.0
+		for x in behind:
+			if int(x[1]) <= 8:
+				foll += (0.55 - 0.04 * float(x[1])) * (0.7 if _ai_can(x[0], "ra") or _ai_can(x[0], "sa") else 1.0)
+		foll = min(foll, 1.1)
+		if foll > 0.0:
+			for lv in [1, 2, 3]:
+				opts.append(["mi", lv, foll * [1.0, 1.8, 2.4][lv - 1], -1])
+	if has.call("sc") and not behind.is_empty():
+		var close := 0
+		for x in behind:
+			if int(x[1]) <= 4:
+				close += 1
+		if close > 0:
+			var base: float = 0.55 + 0.25 * min(close, 3) + (0.3 if rank == 0 else 0.0)
+			opts.append(["sc", 1, base * 0.7, -1])
+			opts.append(["sc", 2, base * 1.6, -1])
+			opts.append(["sc", 3, base * 2.1, -1])
+	# ---- DIFESE: contano i gadget che gli avversari hanno montato e possono pagare ----
+	var exp_sn := 0.0       # mezzi danni attesi dai cecchini
+	var exp_rf := 0.0
+	var exp_ms := 0.0
+	var first: bool = ahead.is_empty()
+	for q in players:
+		if q == p or not racing(q) or q.cell < 0:
+			continue
+		var d: int = my_togo - int(cell(q.cell)["togo"])     # > 0: q è davanti a me
+		if _ai_can(q, "sn"):
+			exp_sn += (0.4 if first else (0.22 if rank == 1 else 0.1)) * (1.2 if d < 0 else 0.7)
+		if d < 0 and -d <= 7 and _ai_can(q, "rf"):
+			exp_rf += 0.4
+		if d < 0 and -d <= 11 and _ai_can(q, "ms"):
+			var dl: float = absf(float(cell(q.cell).get("lat", 0.0)) - my_lat) / lane
+			exp_ms += 0.4 if dl < 0.6 else 0.22
+	if has.call("sh") and exp_sn + exp_rf + exp_ms > 0.0:
+		for lv in [1, 2, 3]:
+			opts.append(["sh", lv, dv * (exp_sn * [0.6, 0.9, 1.0][lv - 1] + exp_rf + exp_ms * 0.2 * lv), -1])
+	if has.call("cm") and exp_ms > 0.0:
+		opts.append(["cm", 1, dv * exp_ms * 0.7, -1])
+		opts.append(["cm", 2, dv * exp_ms * 0.85, -1])
+		opts.append(["cm", 3, dv * exp_ms + exp_ms * 0.6, -1])
+	if has.call("ec") and exp_ms + exp_sn > 0.0:
+		opts.append(["ec", 1, dv * exp_ms * 0.9, -1])
+		opts.append(["ec", 2, dv * (exp_ms * 0.9 + exp_sn * 0.6), -1])
+		opts.append(["ec", 3, dv * (exp_ms + exp_sn * 0.6), -1])
+	if has.call("nb"):
+		var units: int = p.dents * 2 + (1 if p.half else 0)
+		if units > 0:
+			var hv: float = 0.75 + 0.3 * p.dents
+			if hp_left <= 1:
+				hv *= 1.7
+			for lv in [1, 2, 3]:
+				opts.append(["nb", lv, hv * min(lv, units), -1])
+	if has.call("an"):
+		var risk := 0.0
+		for x in behind:
+			var q: Player = x[0]
+			# l'arpione prende la navetta più vicina davanti: sono io?
+			if int(x[1]) <= HOOK_RANGE and _ai_can(q, "ho") and hook_target(q) == p:
+				risk += 0.45
+			if int(x[1]) <= 2 and _ai_can(q, "bl"):
+				risk += 0.2
+		for x in ahead:
+			if int(x[1]) <= 2 and _ai_can(x[0], "bl"):
+				risk += 0.2
+		if risk > 0.0:
+			opts.append(["an", 1, risk * (2.6 if endgame else 2.0), -1])
+	if has.call("ra"):
+		var near_m := 0
+		var mid_m := 0
+		for mc in mines:
+			if int(mines[mc]) == p.id:
+				continue
+			var dm: int = my_togo - int(cell(int(mc))["togo"])
+			if dm >= 0 and dm <= 6:
+				near_m += 1
+			elif dm > 6 and dm <= 12:
+				mid_m += 1
+		if near_m > 0:
+			opts.append(["ra", 1, dv * 0.45 * min(near_m, 3), -1])
+		if near_m + mid_m > near_m:
+			opts.append(["ra", 2, dv * 0.4 * min(near_m + mid_m, 4), -1])
+	# ---- MOVIMENTO ----
+	var nl := course.next_limit(float(c0["s"]))
+	var dcur := 99.0
+	var lim := 99
+	if not nl.is_empty():
+		dcur = (float(nl["s"]) - float(c0["s"])) / course.cell_len
+		lim = int(nl["lim"]) + p.curve_mod
+	var S0: int = p.L + p.R - p.B
+	var traffic := 0         # navette subito davanti (possono bloccarmi)
+	for x in ahead:
+		if int(x[1]) <= 3:
+			traffic += 1
+	if has.call("bo"):
+		# vale se c'è strada libera: chi insegue recupera, chi è in testa allunga solo se tallonato
+		var cellv := 0.42
+		if not ahead.is_empty():
+			cellv += 0.06 * min(rank, 3)
+			if int(ahead[0][1]) <= 5:
+				cellv += 0.1
+		elif not behind.is_empty() and int(behind[0][1]) <= 4:
+			cellv += 0.06
+		else:
+			cellv -= 0.1
+		if endgame:
+			cellv += 0.15
+		if traffic > 0 and level(a, "sa") == 0:
+			cellv -= 0.08 * traffic
+		for lv in [1, 2, 3]:
+			var add := int(BOOST_VALUES[lv - 1])
+			# la curva: con la spinta la velocità non deve superare il limite quando ci arrivo
+			if dcur <= float(S0 + add) + 1.0 and S0 + add > lim:
+				continue
+			opts.append(["bo", lv, cellv * add, -1])
+	if has.call("st") and dcur <= 7.0:
+		var need: int = S0 - lim
+		for lv in [1, 2, 3]:
+			var v: float = 0.95 * min(lv, need) if need > 0 else 0.3 * lv
+			if need > 0 and dcur > float(S0):
+				v *= 0.6
+			opts.append(["st", lv, v + 0.08 * min(rank, 3), -1])
+	if has.call("ho"):
+		# l'arpione serve a chi insegue: più indietro sono e più vale, soprattutto sul primo
+		var t := hook_target(p)
+		if t != null:
+			var d: int = my_togo - int(cell(t.cell)["togo"])
+			var w: float = 0.85 + 0.12 * min(rank, 3) + (0.35 if t == leader else 0.0) + (0.4 if endgame else 0.0)
+			if _ai_can(t, "an"):
+				w *= 0.7
+			opts.append(["ho", 1, w * 1.0, -1])
+			opts.append(["ho", 2, w * 1.9, -1])
+			opts.append(["ho", 3, w * (0.75 * d + 0.3), -1])
+	if has.call("bl"):
+		var nn := 0
+		var ne := 0
+		for x in vis_ahead + behind:
+			if int(x[1]) <= 2:
+				nn += 1
+				if int(edge_info((x[0] as Player).cell)[0]) == 0:
+					ne += 1
+		if nn > 0:
+			opts.append(["bl", 1, 0.3 * nn + 0.7 * ne, -1])
+			opts.append(["bl", 2, 0.4 * nn + 0.8 * ne + 0.3, -1])
+	if has.call("sa"):
+		var mines_near := 0
+		for mc in mines:
+			if int(mines[mc]) != p.id:
+				var dm: int = my_togo - int(cell(int(mc))["togo"])
+				if dm > 0 and dm <= 8:
+					mines_near += 1
+		if traffic > 0:
+			opts.append(["sa", 1, 0.45 + 0.3 * traffic, -1])
+		if mines_near > 0:
+			opts.append(["sa", 2, 0.45 + 0.3 * traffic + dv * 0.4 * min(mines_near, 3), -1])
+	if has.call("df") and traffic > 0:
+		opts.append(["df", 1, 0.35 + 0.25 * traffic, -1])
+	# ---- scelta: prima ciò che rende di più rispetto ai punti che costa ----
+	for o in opts:
+		o[2] = float(o[2]) * randf_range(0.88, 1.12) * float(ai_tune.get(String(o[0]), 1.0))
+	var left := cap
+	var def_taken := 0
+	var atk_taken := false
+	while left > 0:
+		var best = null
+		var best_net := 0.0
+		for o in opts:
+			var k := String(o[0])
+			if a.has(k) or int(o[1]) > left or int(o[1]) > max_level(k):
+				continue
+			var v := float(o[2])
+			if k in ["sh", "cm", "ec"] and def_taken > 0:
+				v *= 0.45          # una difesa c'è già: le altre servono meno
+			if k == "st" and a.has("bo"):
+				continue           # spinta e curva non vanno insieme
+			if k == "bo" and a.has("st"):
+				continue
+			if k in ["mi", "sc"] and (a.has("mi") or a.has("sc")):
+				v *= 0.5
+			var net: float = v - thr * int(o[1])
+			if net > best_net:
+				best_net = net
+				best = o
+		if best == null:
+			break
+		var bk := String(best[0])
+		a[bk] = int(best[1])
+		if bk == "sn":
+			a["snt"] = int(best[3])
+		if bk in ["sh", "cm", "ec"]:
+			def_taken += 1
+		if bk in ["sn", "ms", "rf"]:
+			atk_taken = true
+		left -= int(best[1])
+	# EMP: solo insieme a un attacco, contro vicini che possono difendersi
+	if atk_taken and left > 0 and p.mounted.has("em"):
+		for x in vis_ahead + behind:
+			var q: Player = x[0]
+			if int(x[1]) <= 2 and (_ai_can(q, "sh") or _ai_can(q, "ec") or _ai_can(q, "cm")) and wealth > 0.7:
+				a["em"] = 1 if int(x[1]) <= 1 else mini(2, left)
+				break
+	if not alloc_ok(p, a):
+		return {}
+	return a
+
+## Mossa che sfrutta i gadget accesi nel turno: finire dietro a qualcuno nella sua corsia con
+## il missile, a tiro con la raffica, accanto a chi sta sul bordo con l'onda d'urto.
+func _ai_gadget_bonus(p: Player, o: Dictionary) -> float:
+	var end := int(o["end"])
+	var s := 0.0
+	var occ := {}
+	for q in _on_track(p):
+		if q.finish_round == 0 and can_see(p, q):
+			occ[q.cell] = q
+	var ms := level(p.al, "ms")
+	if ms > 0:
+		var c := end
+		for i in int(MISSILE_RANGES[ms - 1]):
+			c = _straight(c)
+			if c < 0:
+				break
+			if occ.has(c):
+				s += 16.0
+				break
+	var rf := level(p.al, "rf")
+	if rf > 0:
+		var et := int(cell(end)["togo"])
+		var n := 0
+		for qc in occ:
+			var d: int = et - int(cell(int(qc))["togo"])
+			if d > 0 and d <= 6:
+				n += 1
+		s += 7.0 * min(n, rf)
+	var bl := level(p.al, "bl")
+	if bl > 0:
+		var near := _near_cells(end, bl)
+		for qc in occ:
+			if near.has(int(qc)):
+				s += 2.0 + (7.0 if int(edge_info(int(qc))[0]) == 0 else 0.0)
+	return s
