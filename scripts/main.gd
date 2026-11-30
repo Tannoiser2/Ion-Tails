@@ -1428,9 +1428,13 @@ func _my_ship(seat := -1) -> Dictionary:
 	return {}
 
 ## Officina: costruzione e galleria delle navette.
+var _ws_cfg := {}          # navetta in costruzione (resta se la finestra cambia forma)
 func show_workshop() -> void:
-	var ws := Workshop.new(self, _is_landscape(), {})
+	var wvs := get_viewport().get_visible_rect().size
+	var ws := Workshop.new(self, wvs.x >= 960 and wvs.x > wvs.y * 1.15, _ws_cfg)
+	ws.tree_exiting.connect(func(): _ws_cfg = ws.cfg.duplicate(true))
 	ws.closed.connect(func():
+		_ws_cfg = {}
 		# le navette salvate o cambiate si ritrovano nella scelta del menu
 		for i in setup_ship.size():
 			var c: Dictionary = setup_ship[i]
@@ -1440,7 +1444,7 @@ func show_workshop() -> void:
 						setup_ship[i] = x
 		_menu_thumbs = []
 		show_menu())
-	_modal(ws, 1180 if _is_landscape() else 720, true)
+	_page(ws, "workshop", 0.86)
 
 ## Il percorso scelto (o in corso) usa segmenti fanmade?
 func _uses_fan() -> bool:
