@@ -10,6 +10,7 @@ var pending: Array = []    # {slot, v}
 var interactive := false
 var targeting := false     # una carta è selezionata: evidenzia gli spazi
 var _rects := {}
+var piles: Array = []       # [carte nel mazzo, carte scartate]: disegnate ai fianchi della navetta
 var _t := 0.0
 
 func _ready() -> void:
@@ -46,6 +47,9 @@ func _draw() -> void:
 	var dsz := ts * sc
 	var org := (size - dsz) * 0.5
 	draw_texture_rect(tex, Rect2(org, dsz), false)
+	if piles.size() == 2:
+		_pile(Rect2(org + Vector2(0.03, 0.66) * dsz, Vector2(0.25, 0.2) * dsz), "Mazzo", int(piles[0]))
+		_pile(Rect2(org + Vector2(0.72, 0.66) * dsz, Vector2(0.25, 0.2) * dsz), "Scarti", int(piles[1]))
 	var slots := CardArt.mat_slots(player.seat)
 	_rects.clear()
 	for k in ["L", "R", "B"]:
@@ -105,3 +109,18 @@ func _gui_input(ev: InputEvent) -> void:
 			slot_tapped.emit(k)
 			accept_event()
 			return
+
+## Riquadro con il numero di carte (mazzo o scarti) accanto alla navetta.
+func _pile(r: Rect2, title: String, n: int) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.1, 0.16, 0.82)
+	sb.border_color = Color(player.color, 0.7)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(int(r.size.y * 0.16))
+	draw_style_box(sb, r)
+	var f1: Font = UIKit.font(UIKit.F_BOLD)
+	var f2: Font = UIKit.font(UIKit.F_TITLE)
+	var s1 := int(clamp(r.size.y * 0.2, 9.0, 30.0))
+	var s2 := int(clamp(r.size.y * 0.48, 14.0, 72.0))
+	draw_string(f1, r.position + Vector2(0, r.size.y * 0.3), title, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, s1, Color(0.62, 0.7, 0.8))
+	draw_string(f2, r.position + Vector2(0, r.size.y * 0.86), str(n), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, s2, Color(0.93, 0.96, 1.0))

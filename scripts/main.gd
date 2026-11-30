@@ -8,6 +8,7 @@ var game: SledGame
 var board: BoardView3D
 var hud: CanvasLayer
 var top_round: Label
+var paths_btn: Button
 var status_box: VBoxContainer
 var chips: HBoxContainer
 var log_lbl: RichTextLabel
@@ -149,7 +150,7 @@ func _build_hud() -> void:
 	tv.add_theme_constant_override("separation", 4)
 	top.add_child(tv)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
+	row.add_theme_constant_override("separation", 4)
 	tv.add_child(row)
 	top_round = UIKit.label("", 15, UIKit.INK)
 	top_round.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -204,6 +205,18 @@ func _build_hud() -> void:
 	bh.add_theme_font_size_override("font_size", 15)
 	bh.pressed.connect(show_help.bind(false))
 	row.add_child(bh)
+	paths_btn = Button.new()
+	paths_btn.text = "Percorsi"
+	paths_btn.toggle_mode = true
+	paths_btn.custom_minimum_size = Vector2(0, 32)
+	paths_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paths_btn.add_theme_font_size_override("font_size", 15)
+	paths_btn.add_theme_font_override("font", UIKit.font(UIKit.F_BOLD))
+	paths_btn.tooltip_text = "Mostra sulla pista tutti i percorsi possibili con le carte messe sulla plancia"
+	paths_btn.toggled.connect(func(on):
+		show_paths = on
+		_refresh())
+	row.add_child(paths_btn)
 	var bm := UIKit.button("Menu")
 	bm.custom_minimum_size = Vector2(0, 32)
 	bm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3196,54 +3209,56 @@ func _process(_d: float) -> void:
 func _render_top() -> void:
 	if game == null or status_box == null:
 		return
-	if top_round.get_parent():
-		top_round.get_parent().remove_child(top_round)
 	UIKit.clear(status_box)
-	status_box.add_child(top_round)
-	# 1. turno e chi gioca
-	var rt := "Schieramento" if phase.begins_with("slots") else ("Replay %d/%d" % [replay_round, game.history.size()] if phase == "replay" else "Turno %d" % game.round_n)
-	if cur != null and phase != "over" and phase != "replay":
-		rt += "  ·  %s%s" % [cur.name, " (tu)" if _is_mine(cur) else ""]
-	top_round.text = rt
-	top_round.add_theme_color_override("font_color", cur.color.lightened(0.3) if cur != null and phase not in ["over", "replay"] else UIKit.INK)
-	# 2. posizioni in gara
-	var flow := HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 3)
-	flow.add_theme_constant_override("v_separation", 3)
+	var live: bool = cur != null and phase not in ["over", "replay"]
+	# tasto «Percorsi»: acceso con il colore di chi gioca
+	var mine: bool = live and _is_mine(cur)
+	paths_btn.disabled = not mine
+	paths_btn.set_pressed_no_signal(show_paths)
+	var pcol: Color = cur.color if live else UIKit.ACCENT
+	UIKit.style_button(paths_btn, pcol if (show_paths and mine) else UIKit.SOFT, Color.WHITE if (show_paths and mine) else UIKit.INK, pcol if mine else UIKit.LINE, 2, 12)
+	# 1. ordine di movimento: chi tocca è evidenziato
+	var flow := HBoxContainer.new()
+	flow.add_theme_constant_override("separation", 4)
 	var order := game.race_order()
 	var all := order.duplicate()
 	for p in game.players:
 		if p.wrecked:
 			all.append(p)
 	for p in all:
+		var on: bool = live and p == cur
 		var pc := PanelContainer.new()
-		var border: Color = p.color if (cur != null and p == cur and phase != "over") else Color(0, 0, 0, 0)
-		pc.add_theme_stylebox_override("panel", UIKit.box(UIKit.SOFT, 8, border, 2, 2))
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.add_theme_stylebox_override("panel", UIKit.box(Color(p.color, 0.85) if on else UIKit.SOFT, 10, p.color if on else Color(p.color, 0.45), 2, 5))
 		var t: String = ("KO " if p.wrecked else str(order.find(p) + 1) + " ") + p.name
-		if game.invisible(p) and _viewer() != p and phase != "replay" and phase != "over":
-			t = "? " + p.name + " invisibile"
+		var hidden: bool = game.invisible(p) and _viewer() != p and phase != "replay" and phase != "over"
+		if hidden:
+			t = "? " + p.name
 		elif p.dents > 0:
 			t += " D%d" % p.dents
-		if p.half:
+		if p.half and not hidden:
 			t += "½" if p.dents > 0 else " D½"
 		if game.is_finished(p):
 			t += " fine"
-		var l := UIKit.label(t, 12, p.color.lightened(0.3))
+		var l := UIKit.label(t, 16, Color.WHITE if on else p.color.lightened(0.35))
+		l.add_theme_font_override("font", UIKit.font(UIKit.F_BOLD))
 		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		l.clip_text = true
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.custom_minimum_size = Vector2(30, 26)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pc.tooltip_text = t + (" (tu)" if _is_mine(p) else "")
 		pc.add_child(l)
 		flow.add_child(pc)
 	status_box.add_child(flow)
-	if phase == "energy":
-		return    # il pannello dei gadget ha bisogno di tutto lo spazio
-	# 3. numeri della navetta di turno, in una sola riga
-	if cur != null and not cur.wrecked and cur.cell >= 0 and phase not in ["over", "replay", "slots", "slotsAI", "energyAI", "reveal"]:
-		status_box.add_child(_stat_grid())
-	# 4. che cosa fare e ultima mossa in un solo riquadro di altezza fissa
+	# 2. che cosa sta succedendo, in un riquadro di altezza fissa
 	var at := _action_text()
 	var msg := at
 	if game.log_text != "":
 		msg = (at + "\n" if at != "" else "") + "[color=#94a9c0]" + game.log_text + "[/color]"
-	status_box.add_child(_fixed_box(msg, Color("123447"), UIKit.INK, 12, 3.9))
+	status_box.add_child(_fixed_box(msg, Color("123447"), UIKit.INK, 13, 3.9))
+	# 3. i numeri della navetta di turno: sempre lì, anche mentre si scelgono i gadget
+	status_box.add_child(_stat_grid())
 
 ## Riquadro di testo ad altezza fissa (due righe): il contenuto cambia, l'ingombro no.
 func _fixed_box(text: String, bg: Color, col: Color, fsize: int, lines := 2.6) -> PanelContainer:
@@ -3271,11 +3286,12 @@ func _tile(title: String, value: String, warn := false) -> PanelContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", -4)
 	pc.add_child(v)
-	var t := UIKit.label(title, 11, UIKit.MUTED)
+	pc.custom_minimum_size = Vector2(40, 0)
+	var t := UIKit.label(title, 12, UIKit.MUTED)
 	t.autowrap_mode = TextServer.AUTOWRAP_OFF
 	t.clip_text = true
 	v.add_child(t)
-	var val := _big(value, 20, UIKit.DANGER if warn else UIKit.INK)
+	var val := _big(value, 22, UIKit.DANGER if warn else UIKit.INK)
 	v.add_child(val)
 	return pc
 
@@ -3306,6 +3322,13 @@ func _info_row(title: String, value: String, warn := false) -> PanelContainer:
 	return pc
 
 func _stat_grid() -> Control:
+	if cur == null or cur.wrecked or cur.cell < 0 or phase in ["over", "replay", "slots", "slotsAI"]:
+		# niente navetta di turno: le caselle restano, vuote, così il pannello non cambia forma
+		var ph := HBoxContainer.new()
+		ph.add_theme_constant_override("separation", 4)
+		for tt in ["Velocità", "Deriva", "Bonus", "Curva", "Punti"]:
+			ph.add_child(_tile(tt, "—"))
+		return ph
 	var m := game.mat_after(cur, pending if (phase == "cards" or phase == "dest") else [])
 	var speed: int = game.effective_speed(cur.cell, m)
 	var d: int = game.effective_drift(cur.cell, m)
@@ -3355,21 +3378,13 @@ func _stat_grid() -> Control:
 		var tl := _tile(String(r0[0]).replace("Curva, limite", "Curva"), String(r0[1]).replace("fra ", ""), r0[2])
 		tl.tooltip_text = "%s, %s" % [r0[0], r0[1]]
 		top.add_child(tl)
-	if _is_mine(cur):
-		var tb := Button.new()
-		tb.toggle_mode = true
-		tb.button_pressed = show_paths
-		tb.text = "Percorsi"
-		tb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tb.add_theme_font_size_override("font_size", 12)
-		tb.custom_minimum_size = Vector2(64, 0)
-		var on_col: Color = cur.color
-		UIKit.style_button(tb, on_col if show_paths else UIKit.SOFT, Color.WHITE if show_paths else UIKit.INK, on_col, 2, 10)
-		tb.tooltip_text = "Mostra sulla pista tutti i percorsi possibili con le carte messe sulla plancia"
-		tb.toggled.connect(func(on):
-			show_paths = on
-			_refresh())
-		outer.add_child(tb)
+	else:
+		top.add_child(_tile("Curva", "—"))
+	var pts: int = cur.energy - (SledGame.alloc_cost(en_draft) if phase == "energy" else 0)
+	var pt := _tile("Punti", str(pts) if game.energy_on else "—")
+	pt.tooltip_text = "Punti gadget rimasti"
+	(pt.get_child(0).get_child(1) as Label).add_theme_color_override("font_color", UIKit.ENERGY if pts > 0 else UIKit.MUTED)
+	top.add_child(pt)
 	return outer
 
 ## Prima tessera con caratteristiche fanmade sulla strada (casella attuale compresa) entro n
@@ -3495,6 +3510,9 @@ func _render_bottom() -> void:
 			var tl := UIKit.label("La tua mano", 15, UIKit.MUTED)
 			bottom_box.add_child(tl)
 			bottom_box.add_child(_hand(me, false, true))
+		var hold := Control.new()
+		hold.custom_minimum_size = Vector2(0, 44)
+		bottom_box.add_child(hold)
 		return
 	bottom_box.add_child(_hand(cur, phase == "cards" or phase == "discard"))
 	if phase == "cards":
@@ -3550,48 +3568,17 @@ func _mat(_m: Dictionary, interactive: bool) -> MatView:
 		for x in pending:
 			pend.append({"slot": x["slot"], "v": x["v"]})
 	var nave: bool = layout_mode != "land" and port_tab == "nave"
-	mv.custom_minimum_size = Vector2(0, 70 if layout_mode == "land" else (get_viewport().get_visible_rect().size.y * 0.42 if nave else 210))
+	mv.custom_minimum_size = Vector2(0, 70 if layout_mode == "land" else (get_viewport().get_visible_rect().size.y * 0.34 if nave else 210))
 	mv.size_flags_vertical = Control.SIZE_EXPAND_FILL if (layout_mode == "land" or nave) else Control.SIZE_FILL
 	mv.slot_tapped.connect(_tap_slot)
 	mv.setup.call_deferred(cur, pend, interactive, interactive and sel >= 0)
 	return mv
 
-## Plancia con il mazzo a sinistra e gli scarti a destra.
-func _mat_row(mv: MatView) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 6)
-	h.size_flags_vertical = mv.size_flags_vertical
+## Plancia a tutta larghezza: mazzo e scarti sono disegnati ai fianchi della navetta.
+func _mat_row(mv: MatView) -> Control:
 	mv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var tex := CardArt.mat(cur.seat)
-	if layout_mode != "land" and tex != null:
-		# in verticale la plancia ha la sua larghezza: mazzo e scarti le stanno accanto
-		var ts := tex.get_size()
-		mv.custom_minimum_size.x = mv.custom_minimum_size.y * ts.x / ts.y
-		mv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		h.alignment = BoxContainer.ALIGNMENT_CENTER
-		h.add_theme_constant_override("separation", 14)
-	h.add_child(_pile("Mazzo", cur.deck.size()))
-	h.add_child(mv)
-	h.add_child(_pile("Scarti", cur.discard.size() + cur.used.size()))
-	return h
-
-func _pile(title: String, n: int) -> PanelContainer:
-	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", UIKit.box(UIKit.SOFT, 8, Color(0, 0, 0, 0), 0, 4))
-	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pc.custom_minimum_size = Vector2(58, 0)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", -4)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	pc.add_child(v)
-	var t := UIKit.label(title, 12, UIKit.MUTED)
-	t.autowrap_mode = TextServer.AUTOWRAP_OFF
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	var b := _big(str(n), 26, UIKit.INK)
-	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(b)
-	return pc
+	mv.piles = [cur.deck.size(), cur.discard.size() + cur.used.size()]
+	return mv
 
 func _stats(m: Dictionary) -> RichTextLabel:
 	var speed: int = m["L"] + m["R"] - m["B"]
@@ -3623,27 +3610,29 @@ func _stats(m: Dictionary) -> RichTextLabel:
 	t += "   Danni [b]%d/%d[/b]" % [cur.dents, cur.max_dents]
 	return _hint(t)
 
-func _hand(p, interactive: bool, small := false) -> ScrollContainer:
-	var sc := ScrollContainer.new()
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+func _hand(p, interactive: bool, small := false) -> Control:
 	var land := layout_mode == "land"
-	var csz := Vector2(46, 74) if small else (Vector2(60, 98) if land else Vector2(70, 112))
-	if land and not small:
-		var colw: float = side_panel.custom_minimum_size.x - 30.0
-		var cw: float = clamp((colw - 5.0) / 6.0, 50.0, 96.0)
-		csz = Vector2(cw, cw * 1.6)
-	elif not land and not small and port_tab == "nave":
-		# scheda «navetta e carte» del telefono: carte grandi, a tutta larghezza
-		var cw2: float = clamp((get_viewport().get_visible_rect().size.x - 60.0) / 6.0, 60.0, 150.0)
-		csz = Vector2(cw2, cw2 * 1.6)
-	sc.custom_minimum_size = Vector2(0, csz.y + 4)
+	var n: int = p.hand.size() + game.dent_cards(p)
+	# le carte occupano tutta la larghezza; il posto è sempre quello di cinque carte, così non si sposta niente
+	var w: float = (side_panel.custom_minimum_size.x - 34.0) if land else (get_viewport().get_visible_rect().size.x - 44.0)
+	var gap := 4.0
+	var cw5: float = (w - gap * 4.0) / 5.0
+	var max_h: float = get_viewport().get_visible_rect().size.y * (0.2 if land else 0.24)
+	cw5 = min(cw5, max_h / 1.6)
+	var cw: float = min(cw5, (w - gap * (max(n, 1) - 1)) / max(n, 1))
+	if small:
+		cw5 *= 0.62
+		cw = min(cw5, cw)
+	var csz := Vector2(floor(cw), floor(cw * 1.6))
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 1 if land else 6)
-	sc.add_child(row)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", int(gap))
+	row.custom_minimum_size = Vector2(0, floor(cw5 * 1.6) + 4)
 	for i in p.hand.size():
 		var v: int = p.hand[i]
 		var cv := CardView.new()
 		cv.custom_minimum_size = csz
+		cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var res := interactive and _reserved(i)
 		var dis := not interactive
 		if interactive and phase == "cards" and not res and pending.size() > 0 and v != pending[0]["v"]:
@@ -3654,9 +3643,10 @@ func _hand(p, interactive: bool, small := false) -> ScrollContainer:
 	for i in game.dent_cards(p):
 		var dv := CardView.new()
 		dv.custom_minimum_size = csz
+		dv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		dv.setup.call_deferred(0, false, false, true)
 		row.add_child(dv)
-	return sc
+	return row
 
 
 # ======================= GIOCO ONLINE =======================
@@ -4390,7 +4380,7 @@ func _gadget_layout(big: bool) -> Array:
 		for n in counts:
 			rows += int(ceil(float(n) / float(cols)))
 		var th_w: float = (w - 2.0 * float(cols - 1)) / float(cols) / GTOK
-		var th_h: float = (vh - (600.0 if big else 430.0)) / maxf(1.0, float(rows)) - _gadget_ah(big) - 10.0
+		var th_h: float = (vh - (720.0 if big else 560.0)) / maxf(1.0, float(rows)) - _gadget_ah(big) - 10.0
 		var th: float = minf(th_w, th_h)
 		if th > best_th + 0.5:
 			best_th = th
@@ -4682,7 +4672,6 @@ func _side_width() -> void:
 	if side_panel == null:
 		return
 	var sz := get_viewport().get_visible_rect().size
-	var w: float = clamp(sz.x * 0.3, 340.0, 460.0)
-	if phase == "energy":
-		w = clamp(sz.x * 0.45, 420.0, 640.0)
+	# sempre la stessa: il pannello non si allarga e non si stringe da una fase all'altra
+	var w: float = clamp(sz.x * 0.38, 400.0, 600.0)
 	side_panel.custom_minimum_size = Vector2(w, 0)
