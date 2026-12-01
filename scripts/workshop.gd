@@ -35,7 +35,12 @@ func _init(m, is_land: bool, start: Dictionary = {}) -> void:
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 12)
 	add_child(_box)
-	resized.connect(_fit)
+	resized.connect(func():
+		# la finestra è cambiata: gli spazi si ricalcolano
+		if is_inside_tree() and size != _built_for and size.x > 100.0:
+			_rebuild.call_deferred()
+		else:
+			_fit())
 	_build()
 	_fit()
 
@@ -84,12 +89,48 @@ func _build() -> void:
 	pv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pv.add_child(_preview)
-	# in alto l'anteprima con nome e caratteristiche; sotto le navette, in orizzontale
+	# Gli spazi si calcolano sulla finestra vera: il riquadro dei pezzi prende la larghezza che
+	# gli fa riempire tutta l'altezza, l'anteprima prende tutto quello che resta.
+	var vs: Vector2 = main.get_viewport().get_visible_rect().size
+	var mx: float = 14.0 if vs.x < 900 else 26.0
+	var my: float = 14.0 if vs.x < 900 else 18.0
+	var mine := size if size.x > 100.0 else Vector2(vs.x - 2.0 * mx, vs.y - 2.0 * my)
+	_built_for = size
+	var aw: float = mine.x
+	var ah: float = mine.y - 92.0
+	var strips_h := 3.0 * 30.0 + 2.0 * TILE_H + 34.0 + 5.0 * 8.0 + 28.0
+	var plan := {}
+	var wr := aw
+	if land:
+		var best := -1.0
+		for grid2 in [false, true]:
+			var lo := 480.0
+			var hi: float = max(lo, aw - 470.0)
+			if _plan(hi, grid2)["h"] <= ah:
+				lo = hi
+			else:
+				for it in 20:
+					var midw := (lo + hi) * 0.5
+					if _plan(midw, grid2)["h"] <= ah:
+						lo = midw
+					else:
+						hi = midw
+			var pl := _plan(lo, grid2)
+			var score: float = min(float(pl["h"]), ah) * lo * (1.0 if float(pl["h"]) <= ah + 1.0 else 0.5)
+			if score > best:
+				best = score
+				plan = pl
+				wr = lo
+	else:
+		plan = _plan(aw, false)
+		if float(plan["h"]) > ah - strips_h - 300.0:
+			plan = _plan(aw, true)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	top.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	top.add_child(pv)
-	var idc: PanelContainer = main._card(250)
+	var lw: float = (aw - wr - 12.0) if land else aw
+	var idc: PanelContainer = main._card(250 if lw >= 540.0 else 214)
 	idc.size_flags_horizontal = 0
 	var idv := VBoxContainer.new()
 	idv.add_theme_constant_override("separation", 8)
@@ -99,10 +140,13 @@ func _build() -> void:
 	var cs: PanelContainer = main._card(0)
 	cs.size_flags_vertical = 0
 	cs.add_child(_ships_strips())
-	var cp: PanelContainer = main._card(300)
-	cp.add_child(_parts_column())
-	var cg: PanelContainer = main._card(280)
-	cg.add_child(_gadgets_column(left, 2))
+	var cr: PanelContainer = main._card(0)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 12)
+	rv.add_child(_parts_block(plan))
+	rv.add_child(_gadgets_block(left, plan))
+	cr.add_child(rv)
+	_preview.custom_minimum_size = Vector2(150, 150)
 	if land:
 		var cols := HBoxContainer.new()
 		cols.add_theme_constant_override("separation", 12)
@@ -110,29 +154,53 @@ func _build() -> void:
 		_box.add_child(cols)
 		var lcol := VBoxContainer.new()
 		lcol.add_theme_constant_override("separation", 12)
-		lcol.custom_minimum_size = Vector2(560, 0)
 		lcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lcol.size_flags_stretch_ratio = 1.15
 		lcol.add_child(top)
 		lcol.add_child(cs)
 		cols.add_child(lcol)
-		cp.size_flags_stretch_ratio = 0.95
-		cg.size_flags_stretch_ratio = 0.78
-		cols.add_child(cp)
-		cols.add_child(cg)
+		cr.custom_minimum_size = Vector2(wr, 0)
+		cr.size_flags_horizontal = 0
+		cols.add_child(cr)
 	else:
-		pv.custom_minimum_size = Vector2(300, 250)
 		_box.add_child(top)
-		var mid2 := HBoxContainer.new()
-		mid2.add_theme_constant_override("separation", 12)
-		cp.size_flags_vertical = 0
-		cg.size_flags_vertical = 0
-		mid2.add_child(cp)
-		mid2.add_child(cg)
-		_box.add_child(mid2)
+		cr.size_flags_vertical = 0
+		_box.add_child(cr)
 		_box.add_child(cs)
 	if _gal_state == "":
 		_load_gallery()
+
+var _built_for := Vector2.ZERO
+const CARD_KEYS := [["hull", 3], ["eng", 3], ["mt", 5], ["bat", 3]]
+var _asp := {}
+var _bar_asp := 0.0
+## Misure del riquadro pezzi+gadget per una data larghezza: altezza totale, altezza di carte e token.
+func _plan(w: float, grid2: bool) -> Dictionary:
+	if _asp.is_empty():
+		for kk in CARD_KEYS:
+			var tx: Texture2D = load("res://assets/workshop/%s_0.webp" % kk[0])
+			_asp[kk[0]] = float(tx.get_width()) / float(tx.get_height())
+	var inner := w - 28.0
+	var cellw: float = (inner - 10.0) / 2.0 if grid2 else inner
+	var th := {}
+	var blk := {}
+	for kk in CARD_KEYS:
+		var n: int = kk[1]
+		th[kk[0]] = floor(((cellw - 4.0 * (n - 1)) / n) / float(_asp[kk[0]]))
+		blk[kk[0]] = 24.0 + 4.0 + float(th[kk[0]])
+	var hp := 0.0
+	if grid2:
+		hp = max(float(blk["hull"]), float(blk["eng"])) + 8.0 + max(float(blk["mt"]), float(blk["bat"]))
+	else:
+		hp = float(blk["hull"]) + float(blk["eng"]) + float(blk["mt"]) + float(blk["bat"]) + 24.0
+	var cw: float = (inner - 20.0) / 3.0
+	var gth: float = floor(((cw - 12.0 - 4.0) / 2.0) / TOKEN_ASPECT)
+	# la barra della categoria: alta quanto basta perché il nome stia nella sua colonna
+	if _bar_asp <= 0.0:
+		var bt: Texture2D = load("res://assets/gadgets/cat_attacchi.webp")
+		_bar_asp = float(bt.get_width()) * GadgetBar.SPLIT / float(bt.get_height())
+	var bar: float = floor(min(30.0, 0.8 * (cw - 12.0) / _bar_asp))
+	var hg: float = 24.0 + 6.0 + 12.0 + bar + 4.0 + 3.0 * gth + 4.0
+	return {"h": hp + 12.0 + hg + 28.0, "th": th, "gth": gth, "grid2": grid2, "bar": bar}
 
 ## Niente barre di scorrimento: se il contenuto non entra, tutta la pagina si rimpicciolisce.
 func _fit() -> void:
@@ -202,22 +270,38 @@ func _actions(parent: Control) -> void:
 	parent.add_child(acts)
 
 ## I pezzi: scafo, mazzo, tipo di motori, batteria e gadget.
-func _parts_column() -> VBoxContainer:
-	var rc := VBoxContainer.new()
-	rc.add_theme_constant_override("separation", 8)
-	rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_part_row(rc, "Scafo", "hull", ShipBuild.HULLS, 1, 5)
-	_part_row(rc, "Mazzo dei motori (le tue 20 carte)", "eng", ShipBuild.ENGINES, 1, 3)
-	_part_row(rc, "Tipo di motori (come guidi)", "mt", ShipBuild.MOTOR_TYPES, 1, 2, 0)
-	_part_row(rc, "Batteria", "bat", ShipBuild.BATTERIES, 1, 3)
-	return rc
+func _parts_block(plan: Dictionary) -> Control:
+	var defs := [["hull", ShipBuild.HULLS, 1], ["eng", ShipBuild.ENGINES, 1], ["mt", ShipBuild.MOTOR_TYPES, 0], ["bat", ShipBuild.BATTERIES, 1]]
+	var boxes: Array = []
+	for d in defs:
+		var bx := VBoxContainer.new()
+		bx.add_theme_constant_override("separation", 4)
+		bx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_part_row(bx, "", d[0], d[1], 1, 1, d[2], float(plan["th"][d[0]]))
+		boxes.append(bx)
+	if plan["grid2"]:
+		var g := GridContainer.new()
+		g.columns = 2
+		g.add_theme_constant_override("h_separation", 10)
+		g.add_theme_constant_override("v_separation", 8)
+		for bx in boxes:
+			g.add_child(bx)
+		return g
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	for bx in boxes:
+		v.add_child(bx)
+	return v
 
-## I gadget, divisi per tipo: attacchi, difese, movimento.
-func _gadgets_column(left: int, gcols: int) -> Control:
+## I gadget: attacchi, difese e movimento affiancati.
+func _gadgets_block(left: int, plan: Dictionary) -> Control:
 	var rc := VBoxContainer.new()
-	rc.add_theme_constant_override("separation", 8)
-	rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rc.add_child(UIKit.heading("Gadget montati (1 credito l'uno)"))
+	rc.add_theme_constant_override("separation", 6)
+	var hl := UIKit.heading("Gadget montati (1 credito l'uno)")
+	hl.custom_minimum_size = Vector2(0, 24)
+	rc.add_child(hl)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
 	var g: Array = cfg.get("g", [])
 	for ci in SledGame.CATEGORIES.size():
 		var cat: String = SledGame.CATEGORIES[ci]
@@ -228,31 +312,21 @@ func _gadgets_column(left: int, gcols: int) -> Control:
 		var hb := VBoxContainer.new()
 		hb.add_theme_constant_override("separation", 4)
 		pc.add_child(hb)
-		hb.add_child(GadgetBar.make(cat, 26.0))
+		hb.add_child(GadgetBar.make(cat, float(plan["bar"])))
 		var grid := GridContainer.new()
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.columns = gcols
+		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 4)
 		grid.add_theme_constant_override("v_separation", 2)
-		var tbs: Array = []
 		for k in SledGame.GADGET_ORDER:
 			if String(SledGame.GADGETS[k][1]) != cat:
 				continue
 			var tb := _gadget_toggle(k, g.has(k), left)
-			tbs.append(tb)
+			tb.custom_minimum_size = Vector2(0, float(plan["gth"]))
 			grid.add_child(tb)
-		# i token occupano tutta la larghezza: l'altezza segue la larghezza vera
-		grid.resized.connect(func():
-			var w: float = grid.size.x
-			if w < 50.0:
-				return
-			var th: float = ((w - 4.0 * (gcols - 1)) / gcols) / TOKEN_ASPECT
-			_hc["g"] = th
-			for tb2 in tbs:
-				if absf((tb2 as Button).custom_minimum_size.y - th) > 0.5:
-					(tb2 as Button).custom_minimum_size = Vector2(0, th))
 		hb.add_child(grid)
-		rc.add_child(pc)
+		row.add_child(pc)
+	rc.add_child(row)
 	return rc
 
 ## Le navette, in tre strisce orizzontali: le mie, i modelli pronti e la galleria online.
@@ -396,7 +470,7 @@ func _tile(title: String, sub: String, col: Color, current: bool, acts: Array) -
 	r.add_child(bv)
 	return p
 
-func _part_row(parent: Control, _title: String, key: String, opts: Array, _cost_i: int, _desc_i: int, def := 1) -> void:
+func _part_row(parent: Control, _title: String, key: String, opts: Array, _cost_i: int, _desc_i: int, def := 1, card_h := 60.0) -> void:
 	# titolo e carte sono le immagini disegnate: assets/workshop/<chiave>_<n>.webp
 	var ht: Texture2D = load("res://assets/workshop/head_%s.webp" % key)
 	var hd := TextureRect.new()
@@ -426,7 +500,7 @@ func _part_row(parent: Control, _title: String, key: String, opts: Array, _cost_
 			asp = float(tex.get_width()) / float(tex.get_height())
 		var b := Button.new()
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, _hc.get(key, 60.0))
+		b.custom_minimum_size = Vector2(0, card_h)
 		b.disabled = not on and not ok
 		b.tooltip_text = str(opts[i][0])
 		var empty := StyleBoxEmpty.new()
@@ -459,16 +533,6 @@ func _part_row(parent: Control, _title: String, key: String, opts: Array, _cost_
 			_rebuild())
 		btns.append(b)
 		row.add_child(b)
-	# l'altezza segue la larghezza vera: le carte riempiono tutto lo spazio
-	row.resized.connect(func():
-		var w: float = row.size.x
-		if w < 50.0:
-			return
-		var th: float = ((w - 4.0 * (ncol - 1)) / ncol) / asp
-		_hc[key] = th
-		for bb in btns:
-			if absf((bb as Button).custom_minimum_size.y - th) > 0.5:
-				(bb as Button).custom_minimum_size = Vector2(0, th))
 	parent.add_child(row)
 
 func _style_choice(b: Button, on: bool) -> void:
