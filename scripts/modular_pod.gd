@@ -17,6 +17,7 @@ const GADGET_MODEL := {"sn": "cecchino", "mi": "mine", "ms": "missile", "em": "e
 	"bo": "postbruciatore", "ho": "arpione", "bl": "onda", "st": "stabilizzatori", "sa": "salto", "df": "deflettore"}
 ## ordine dei punti di aggancio: 6 sullo scafo (sopra, fianchi, sotto), poi 4 sulla batteria
 const SLOTS := ["TL", "TR", "LL", "LR", "BL", "BR", "KTL", "KTR", "KBL", "KBR"]
+const AB_MUL := 0.62         # il postbruciatore in coda è un po' più piccolo dei gadget sullo scafo
 const MAX_W := 0.47          # larghezza massima (motori compresi): la corsia è larga 0,54
 const MAX_L := 0.82          # lunghezza massima
 const FRAME_PARAMS := {"A": [1, 0.018, 0.07, 0.0], "B": [2, 0.014, 0.13, 0.024], "C": [3, 0.012, 0.21, 0.03]}
@@ -25,6 +26,7 @@ static var _layout := {}
 static var _scenes := {}
 static var _shader: Shader = null
 
+var afterburner := {}        # {pos, r}: ugello del postbruciatore, se montato
 var nozzles: Array = []      # [{pos: Vector3, r: float}] ugelli dei motori (già in scala, sistema del nodo)
 var k := 1.0                 # scala applicata ai pezzi (pezzi in unità di Blender)
 var _root: Node3D
@@ -130,6 +132,13 @@ func build_pod(cfg: Dictionary, team: Color) -> void:
 	var half_w: float = W / 2.0 + 0.03 + ed.x
 	var y_front: float = 0.42 * L + ed.y
 	var y_back: float = -L / 2.0 - bd.y + 0.02
+	# il postbruciatore sta sempre dietro, in coda alla batteria
+	var gs0: Array = cfg.get("g", [])
+	var ab_dims := _vec(_layout["gadgets"]["postbruciatore"]["dims"]) * AB_MUL
+	var has_ab: bool = gs0.has("bo")
+	var y_bat_back := y_back
+	if has_ab:
+		y_back -= ab_dims.y - 0.04
 	k = min(MAX_L / (y_front - y_back), MAX_W / (2.0 * half_w))
 	_root.scale = Vector3.ONE * k
 	# centro la navetta lungo y: il baricentro resta a metà della lunghezza
@@ -151,8 +160,13 @@ func build_pod(cfg: Dictionary, team: Color) -> void:
 	var slots: Dictionary = H["slots"]
 	var gs: Array = cfg.get("g", [])
 	var used := 0
+	afterburner = {}
+	if has_ab:
+		var aby: float = y_bat_back - ab_dims.y / 2.0 + 0.04
+		_add_part("gadget_postbruciatore", Vector3(0, aby, 0), team, false, AB_MUL)
+		afterburner = {"pos": _root.position + _bz(Vector3(0, aby - ab_dims.y / 2.0, 0)) * k, "r": min(ab_dims.x, ab_dims.z) * 0.36 * k}
 	for key in gs:
-		if not GADGET_MODEL.has(str(key)) or used >= SLOTS.size():
+		if not GADGET_MODEL.has(str(key)) or used >= SLOTS.size() or str(key) == "bo":
 			continue
 		var gname: String = GADGET_MODEL[str(key)]
 		var gd := _vec(_layout["gadgets"][gname]["dims"])

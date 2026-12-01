@@ -191,6 +191,17 @@ func _build_pod(cfg: Dictionary) -> void:
 		_flame_cores.append(core)
 		_flame_mats.append(outer.material_override)
 		_engines.append([e, randf() * TAU])
+	if not pod.afterburner.is_empty():
+		# fiamma del postbruciatore: si accende quando il gadget viene usato
+		var ar: float = clamp(float(pod.afterburner["r"]), 0.025, 0.07)
+		_ab = Node3D.new()
+		_ab.position = Vector3(pod.afterburner["pos"]) + pod.position
+		_rig.add_child(_ab)
+		_ab_mat = glow(Color("ff8a2a"), 2.6, 0.7)
+		_part(cyl(0.0, ar, 0.3, 14), _ab_mat, Vector3(0, 0, 0.15), Vector3(PI / 2, 0, 0), _ab)
+		_part(cyl(0.0, ar * 0.5, 0.2, 10), glow(Color("fff3c8"), 3.2, 0.9), Vector3(0, 0, 0.1), Vector3(PI / 2, 0, 0), _ab)
+		_part(sph(ar * 1.1), glow(Color("ffc46a"), 2.6, 0.75), Vector3.ZERO, Vector3.ZERO, _ab)
+		_ab.visible = false
 	_shield_mat = glow(Color("58d8ff"), 0.9, 0.26)
 	_shield = _part(sph(0.5), _shield_mat, Vector3(0, 0.08, 0.0), Vector3.ZERO, _rig)
 	_shield.scale = Vector3(0.8, 0.45, 1.15)
@@ -227,6 +238,18 @@ func _build_glb(path: String) -> void:
 	_shield = _part(sph(0.5), _shield_mat, Vector3(0, 0.08, 0.0), Vector3.ZERO, _rig)
 	_shield.scale = Vector3(0.8, 0.45, 1.15)
 	_shield.visible = false
+
+var _ab: Node3D = null
+var _ab_mat: StandardMaterial3D = null
+var _ab_t := 0.0
+var _ab_lv := 1
+## Postbruciatore acceso: una fiammata dalla coda per qualche secondo (lv = livello usato).
+func afterburn(lv: int, secs := 3.0) -> void:
+	_ab_lv = clampi(lv, 1, 3)
+	_ab_t = secs
+
+## Colore della fiamma secondo la carta sul motore: dal blu dell'1 al rosso del 5.
+const FLAME_COLS := [Color("2f8dff"), Color("2f8dff"), Color("7a5cff"), Color("c84be0"), Color("ff4d7a"), Color("ff3b2a")]
 
 ## Carte sui motori: fiamma corta con l'1, lunga e intensa con il 5.
 func set_thrust(l: int, r: int) -> void:
@@ -302,7 +325,7 @@ func _process(delta: float) -> void:
 		var fm: MeshInstance3D = _flames[i]
 		var v: float = float(_thrust[i % 2])
 		# lunghezza: 1 = fiammella, 5 = getto lungo; in corsa si allunga un po'
-		var goal: float = (0.1 + 0.36 * v) * (0.8 + 0.3 * run)
+		var goal: float = (0.46 * v) * (0.8 + 0.3 * run)
 		_flame_len[i % 2] = lerp(float(_flame_len[i % 2]), goal, min(1.0, delta * 4.0))
 		var fl: float = _flame_len[i % 2]
 		var flick := 0.88 + 0.12 * sin(_t * (35.0 + v * 4.0) + fm.get_instance_id())
@@ -315,9 +338,29 @@ func _process(delta: float) -> void:
 				core.scale = Vector3(w, fl * flick * 0.8, w)
 				core.position.z = 0.1 * fl * flick * 0.8
 			if i < _flame_mats.size():
-				(_flame_mats[i] as StandardMaterial3D).emission_energy_multiplier = 1.2 + 0.5 * v
+				var fmat := _flame_mats[i] as StandardMaterial3D
+				fmat.emission_energy_multiplier = 0.9 + 0.15 * v
+				var fc: Color = FLAME_COLS[clampi(int(v), 0, 5)]
+				var cur_c: Color = fmat.emission.lerp(fc, min(1.0, delta * 5.0))
+				fmat.emission = cur_c
+				fmat.albedo_color = Color(cur_c.r, cur_c.g, cur_c.b, 0.85)
+				fmat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+				if i < _flame_cores.size():
+					var cm := (_flame_cores[i] as MeshInstance3D).material_override as StandardMaterial3D
+					var lc: Color = cur_c.lerp(Color.WHITE, 0.55)
+					cm.emission = lc
+					cm.albedo_color = Color(lc.r, lc.g, lc.b, 0.9)
+					cm.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 		else:
 			fm.position.z = 0.205 + 0.11 * fl * flick
+	if _ab != null:
+		if _ab_t > 0.0:
+			_ab_t -= delta
+			_ab.visible = true
+			var al: float = (0.7 + 0.4 * _ab_lv) * min(1.0, _ab_t / 0.6) * (0.85 + 0.15 * sin(_t * 41.0))
+			_ab.scale = Vector3(1.0, 1.0, max(al, 0.05))
+		else:
+			_ab.visible = false
 	if _arc_mat and _arc:
 		_arc_mat.emission_energy_multiplier = 1.1 + 0.6 * abs(sin(_t * 23.0)) + run * 0.4
 		_arc.position.y = sin(_t * 31.0) * 0.004

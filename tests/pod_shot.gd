@@ -20,8 +20,8 @@ func _init() -> void:
 	sun.light_energy = 0.9
 	root.add_child(sun)
 	var cfgs := [
-		{"hull": 0, "eng": 0, "mt": 2, "bat": 0, "g": ["sn", "ms", "ra", "sh", "mi", "rf"]},
-		{"hull": 1, "eng": 1, "mt": 0, "bat": 1, "g": ["em", "cm", "an", "df", "ec", "nb"]},
+		{"hull": 0, "eng": 0, "mt": 2, "bat": 0, "g": ["sn", "ms", "bo", "sh"]},
+		{"hull": 1, "eng": 1, "mt": 0, "bat": 1, "g": ["em", "bo", "an"]},
 		{"hull": 2, "eng": 2, "mt": 3, "bat": 2, "g": ["ho", "bl", "bo", "sa", "sc", "st", "mi", "sn", "ms", "rf"]},
 	]
 	for i in 3:
@@ -30,6 +30,8 @@ func _init() -> void:
 		tm.build(SledGame.COLORS[[0, 1, 4][i]], -1, cfgs[i])
 		tm.position = Vector3((i - 1) * 0.7, 0, 0)
 		tm.run = 1.0
+		tm.set_thrust([1, 3, 5][i], [2, 4, 5][i])
+		tm.afterburn(i + 1, 99.0)
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	var top := pre.ends_with("top")

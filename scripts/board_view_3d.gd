@@ -1361,6 +1361,8 @@ func hook_fx(pid: int, to_pid: int, lv := 0, show_n := false) -> void:
 
 ## Postbruciatore: fiammata dai motori.
 func boost_fx(pid: int, lv := 1) -> void:
+	if _teams.has(pid) and (_teams[pid]["node"] as Node).has_method("afterburn"):
+		_teams[pid]["node"].afterburn(lv)
 	spark(ship_pos(pid), Color("7fe8ff"), 1.0)
 	popup(ship_pos(pid), "POSTBRUCIATORE +%d" % lv, C_GOOD)
 
