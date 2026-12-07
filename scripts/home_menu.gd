@@ -60,6 +60,7 @@ func _ready() -> void:
 	add_child(_extras)
 	if can_resume:
 		_extras.add_child(_small("Torna alla gara", "resume"))
+	_extras.add_child(_small("Dice Lab", "dicelab"))
 	if can_fullscreen:
 		_extras.add_child(_small(fullscreen_text, "fullscreen"))
 	if tv_text != "":

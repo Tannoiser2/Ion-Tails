@@ -327,7 +327,7 @@ func _apply_layout() -> void:
 	if phase == "replay":
 		land_box.visible = false
 		portrait_box.visible = false
-	if modal_root and (phase == "menu" or game == null):
+	if modal_root and (phase == "menu" or game == null) and menu_page != "dicelab":   # il Dice Lab si ridispone da solo
 		var pg := menu_page
 		_close_modal()
 		_reshow.call_deferred(pg)
@@ -597,6 +597,7 @@ func _home_chosen(id: String) -> void:
 		"editor": show_editor_hub()
 		"workshop": show_workshop()
 		"rules": show_help(false)
+		"dicelab": show_dicelab()
 		"resume": _close_modal()
 		"fullscreen": _toggle_fullscreen()
 		"tvfit":
@@ -605,6 +606,17 @@ func _home_chosen(id: String) -> void:
 			var i := steps.find(_tv_fit())
 			JavaScriptBridge.eval("window.ionFit && window.ionFit(%d)" % steps[(i + 1) % steps.size()])
 			show_menu()
+
+## Dice Lab: banco di prova del motore a dadi (Dynamic Dice Engine), a tutto schermo.
+func show_dicelab() -> void:
+	_close_modal()
+	menu_page = "dicelab"
+	modal_root = Control.new()
+	modal_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	modal_layer.add_child(modal_root)
+	var lab := DiceLab.new()
+	lab.closed.connect(show_menu)
+	modal_root.add_child(lab)
 
 ## Rimette la pagina del menu che era aperta (dopo un cambio di disposizione o di schermo intero).
 func _reshow(page: String) -> void:

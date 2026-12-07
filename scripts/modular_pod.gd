@@ -28,6 +28,9 @@ static var _shader: Shader = null
 
 var afterburner := {}        # {pos, r}: ugello del postbruciatore, se montato
 var nozzles: Array = []      # [{pos: Vector3, r: float}] ugelli dei motori (già in scala, sistema del nodo)
+## Dove sono montati i pezzi (sistema del nodo, già in scala): "hull", "bat", "engL", "engR" e una
+## voce per ogni gadget montato (chiave del gadget). Serve alla plancia del Dice Lab.
+var mounts := {}
 var k := 1.0                 # scala applicata ai pezzi (pezzi in unità di Blender)
 var _root: Node3D
 
@@ -145,11 +148,13 @@ func build_pod(cfg: Dictionary, team: Color) -> void:
 	_root.position = Vector3(0, 0, ((y_front + y_back) * 0.5) * k)
 	_add_part("scafo_" + hull, Vector3.ZERO, team)
 	_add_part("batteria_" + bat, Vector3(0, -L / 2.0 - bd.y / 2.0 + 0.02, 0), team)
+	mounts = {"hull": _root.position, "bat": _root.position + _bz(Vector3(0, -L / 2.0 - bd.y / 2.0 + 0.02, 0)) * k}
 	nozzles.clear()
 	for sx in [-1, 1]:
 		var ex: float = sx * (W / 2.0 + ed.x / 2.0 + 0.03)
 		var ey: float = 0.42 * L + ed.y / 2.0
 		_add_part("motore_" + mot, Vector3(ex, ey, 0), team)
+		mounts["engL" if sx < 0 else "engR"] = _root.position + _bz(Vector3(ex, ey, 0)) * k
 		var rear := _root.position + _bz(Vector3(ex, ey - ed.y / 2.0, 0)) * k
 		nozzles.append({"pos": rear, "r": min(ed.x, ed.z) * 0.5 * k})
 		var p0k: String = "L" if sx < 0 else "R"
@@ -164,6 +169,7 @@ func build_pod(cfg: Dictionary, team: Color) -> void:
 	if has_ab:
 		var aby: float = y_bat_back - ab_dims.y / 2.0 + 0.04
 		_add_part("gadget_postbruciatore", Vector3(0, aby, 0), team, false, AB_MUL)
+		mounts["bo"] = _root.position + _bz(Vector3(0, aby, 0)) * k
 		afterburner = {"pos": _root.position + _bz(Vector3(0, aby - ab_dims.y / 2.0, 0)) * k, "r": min(ab_dims.x, ab_dims.z) * 0.36 * k}
 	for key in gs:
 		if not GADGET_MODEL.has(str(key)) or used >= SLOTS.size() or str(key) == "bo":
@@ -196,6 +202,7 @@ func build_pod(cfg: Dictionary, team: Color) -> void:
 				_:
 					pos = Vector3(pt.x + sxg * (gd.x / 2.0 - 0.03), pt.y, pt.z)
 		_add_part("gadget_" + gname, pos, team, flip, mul)
+		mounts[str(key)] = _root.position + _bz(pos) * k
 
 # ---------- telaio: tubi a S dallo scafo ai motori ----------
 func _add_frame(p0: Vector3, p1: Vector3, variant: String, sgn: int, team: Color) -> void:
