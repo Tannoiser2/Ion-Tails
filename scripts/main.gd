@@ -32,6 +32,11 @@ var land_left: VBoxContainer
 var land_top_holder: MarginContainer
 
 var phase := "menu"
+## Dynamic Dice Engine: non nullo = gara di prova col motore a dadi (solo su questo dispositivo).
+var dde: DiceRace = null
+var dde_console: DiceConsole = null
+var _dde_cfgs := {}     # posto -> navetta DDE della gara che sta per partire
+var _dde_last := {}     # navetta della persona nell'ultima gara DDE (per «Altra gara coi dadi»)
 var cur = null          # SledGame.Player
 var pending: Array = []
 var sel := -1
@@ -616,6 +621,7 @@ func show_dicelab() -> void:
 	modal_layer.add_child(modal_root)
 	var lab := DiceLab.new()
 	lab.closed.connect(show_menu)
+	lab.race_requested.connect(start_dde_race)
 	modal_root.add_child(lab)
 
 ## Rimette la pagina del menu che era aperta (dopo un cambio di disposizione o di schermo intero).
@@ -1755,6 +1761,16 @@ func _begin_race(def: Dictionary, ai_flags: Array, seed_value: int, names := {},
 	game = SledGame.new()
 	game.setup(course, ai_flags, seed_value, ships)
 	game.simultaneous = sim_variant if online.is_empty() else bool(online.get("sim", false))
+	dde = null
+	if dde_console:
+		dde_console.queue_free()
+		dde_console = null
+	if not _dde_cfgs.is_empty():
+		dde = DiceRace.new()
+		game.simultaneous = false
+		for p in game.players:
+			dde.add_player(p, _dde_cfgs.get(p.seat, DiceCatalog.PRESETS[p.seat % DiceCatalog.PRESETS.size()]), randi() % 900000 + 1000 * (p.id + 1))
+		_dde_cfgs = {}
 	for k in names:
 		for p in game.players:
 			if p.seat == int(k):
@@ -1772,6 +1788,10 @@ func _next_slot() -> void:
 	if si >= slot_order.size():
 		board.slot_markers = []
 		game.deal_all()
+		if dde != null:
+			for p in game.players:
+				p.hand = []
+				p.deck = []
 		game.log_text = "Si parte! Al primo turno niente bonus di equilibrio."
 		board.dist_goal = 3.6
 		_begin_round()
@@ -1808,6 +1828,17 @@ func _take_slot(k: int) -> void:
 	_next_slot()
 
 func _begin_round() -> void:
+	if dde != null:
+		game.energy_round_start()
+		_in_energy = true
+		board.shield_ids = {}
+		energy_list = []
+		for p in game.race_order():
+			if game.racing(p):
+				energy_list.append(p)
+		ei = 0
+		_dde_next()
+		return
 	if game.energy_on:
 		game.energy_round_start()
 		_in_energy = true
@@ -1833,6 +1864,121 @@ func _begin_moves() -> void:
 	game.order = game.race_order()
 	game.oi = 0
 	_next_turn()
+
+# ---------- Dynamic Dice Engine: gara di prova in pista ----------
+## Parte una gara col motore a dadi sulla pista scelta nel menu «Gara»: la persona sul rosso con
+## la navetta data, quattro CPU con i modelli V2. La gara classica con le carte non cambia.
+func start_dde_race(cfg: Dictionary) -> void:
+	online = {}
+	tour = {}
+	var def := _menu_course_def()
+	if def.is_empty():
+		_toast("Nessuna pista disponibile.")
+		return
+	var mine := DiceCatalog.clean(cfg)
+	_dde_last = mine.duplicate(true)
+	_dde_cfgs = {0: mine}
+	var ships := {"0": {"name": mine["name"], "hull": mine["hull"], "eng": mine["eng"], "mt": mine["mt"], "bat": mine["bat"], "g": mine["g"]}}
+	var k := 0
+	for seat in range(1, 5):
+		var pr := DiceCatalog.clean(DiceCatalog.PRESETS[k % DiceCatalog.PRESETS.size()])
+		if pr["g"] == mine["g"] and pr["mt"] == mine["mt"]:
+			k += 1
+			pr = DiceCatalog.clean(DiceCatalog.PRESETS[k % DiceCatalog.PRESETS.size()])
+		k += 1
+		_dde_cfgs[seat] = pr
+		ships[str(seat)] = {"name": pr["name"], "hull": pr["hull"], "eng": pr["eng"], "mt": pr["mt"], "bat": pr["bat"], "g": pr["g"]}
+	_begin_race(Course.randomize_def(def), [false, true, true, true, true], 0, {}, ships)
+
+## La mossa in parole, coi dadi al posto delle carte (anche quando la guida non cambia).
+func _dde_describe(pend: Array, o: Dictionary, m: Dictionary) -> String:
+	var s := "guida invariata"
+	if not pend.is_empty():
+		var parts := []
+		for x in pend:
+			parts.append("%d su %s" % [int(x["v"]), SledGame.SLOTN[x["slot"]]])
+		s = ("dado " if pend.size() == 1 else "dadi ") + ", ".join(parts)
+	s += ", velocità %d" % o["speed"]
+	if o["bonus"]:
+		s += " (bonus +%d)" % o["bonus_n"]
+	var d: int = m["R"] - m["L"]
+	if d != 0:
+		s += ", deriva %d a %s" % [abs(d), "destra" if d > 0 else "sinistra"]
+	return s
+
+## La persona che gioca la gara DDE (una sola, su questo dispositivo).
+func _dde_me():
+	for p in game.players:
+		if not p.ai:
+			return p
+	return null
+
+## Aggancia la console ai dadi della persona. live = sta programmando adesso.
+func _dde_bind(live: bool, rolled: Array = [], hint := "") -> void:
+	var me = _dde_me()
+	if me == null or dde == null:
+		return
+	if dde_console == null:
+		dde_console = DiceConsole.new()
+		dde_console.confirmed.connect(_dde_confirm)
+		dde_console.changed.connect(_dde_changed)
+	var tg := []
+	for q in game.race_order():
+		if q != me and game.racing(q):
+			tg.append({"id": q.id, "name": q.name, "color": q.color})
+	if live:
+		dde_console.shown_levels = {}
+	dde_console.bind(dde.engine(me), live, rolled, tg, hint)
+
+## Tocca alla prossima navetta programmare i dadi (le CPU subito, la persona dalla console).
+func _dde_next() -> void:
+	var my := race_id
+	if ei >= energy_list.size():
+		_energy_finish()
+		return
+	cur = energy_list[ei]
+	pending = []
+	sel = -1
+	outs = []
+	board.destinations = []
+	var ev := dde.roll(game, cur)
+	if cur.ai:
+		phase = "energyAI"
+		_refresh()
+		await _pause(0.12)
+		if my != race_id:
+			return
+		dde.cpu_program(game, cur)
+		ei += 1
+		_dde_next()
+		return
+	phase = "dde"
+	board.focus_cell(cur.cell)
+	_dde_bind(true, ev["rolled"])
+	_refresh()
+
+## La console ha cambiato il piano: velocità, deriva e percorsi in pista seguono i dadi messi sulla guida.
+func _dde_changed(drive: Dictionary) -> void:
+	if phase != "dde":
+		return
+	pending = []
+	for s in ["L", "R", "B"]:
+		if drive.has(s):
+			pending.append({"slot": s, "v": int(drive[s])})
+	_refresh()
+
+func _dde_confirm(plan: Dictionary, snt: int) -> void:
+	if phase != "dde" or dde == null or cur == null:
+		return
+	var r := dde.human_commit(game, cur, plan, snt)
+	if not r["ok"]:
+		dde_console.say("Non confermato: %s" % "; ".join(PackedStringArray(r["errors"])), true)
+		return
+	dde_console.shown_levels = (r["alloc"] as Dictionary).duplicate()
+	pending = []
+	ei += 1
+	_dde_bind(false, [], "Programmazione confermata: ora si corre.")
+	_dde_next()
 
 # ---------- Ion Tails: fase dei gadget ----------
 ## A ogni turno ogni navetta che ha ancora punti decide in segreto quanti investirne nei gadget
@@ -2113,6 +2259,27 @@ func _next_turn() -> void:
 	sel = -1
 	outs = []
 	board.destinations = []
+	if dde != null:
+		var my := race_id
+		board.focus_cell(cur.cell)
+		if cur.ai:
+			phase = "ai"
+			_refresh()
+			await _pause(0.75)
+			if my != race_id:
+				return
+			var mv := dde.cpu_move(game, cur)
+			if mv.is_empty():
+				game.oi += 1
+				_next_turn()
+				return
+			_apply_choice(mv["pend"], mv["o"])
+		else:
+			pending = (dde.pend.get(cur.id, []) as Array).duplicate(true)
+			_confirm()
+			if my == race_id and phase == "dest" and dde_console:
+				dde_console.say("Tocca sulla pista la casella d'arrivo.")
+		return
 	if cur.hand.is_empty():
 		var c0: int = cur.cell
 		game.add_dent(cur, 1)
@@ -2147,8 +2314,11 @@ func _apply_choice(pend: Array, o: Dictionary) -> void:
 	var p = cur
 	var start_cell: int = p.cell
 	var m := game.mat_after(p, pend)
-	game.log_text = "[b]%s[/b]: %s" % [p.name, game.describe(pend, o, m)]
-	game.commit_play(p, pend)
+	game.log_text = "[b]%s[/b]: %s" % [p.name, _dde_describe(pend, o, m) if dde != null else game.describe(pend, o, m)]
+	if dde != null:
+		dde.apply_drive(game, p)
+	else:
+		game.commit_play(p, pend)
 	phase = "anim"
 	pending = []
 	sel = -1
@@ -2164,6 +2334,10 @@ func _apply_choice(pend: Array, o: Dictionary) -> void:
 	if _play_fx(game.last_fx):
 		await _pause(0.45)
 	var need_discard := game.after_move(p, o)
+	if dde != null:
+		dde.moved(game, p, o)
+		need_discard = false
+		game.log_text = game.log_text.replace("non pesca", "un dado in meno al prossimo lancio")
 	game.record(p, start_cell, o["path"], o.get("sap", []), o.get("gfx", []))
 	if game.invisible(p) and _viewer() != p:
 		game.log_text = "[b]%s[/b] è invisibile: si muove senza farsi vedere." % p.name
@@ -2252,8 +2426,11 @@ func _show_results() -> void:
 	var b1 := UIKit.button("Guarda la pista")
 	b1.pressed.connect(_close_modal)
 	acts.add_child(b1)
-	var b2 := UIKit.cta("Nuova gara")
-	b2.pressed.connect(show_menu)
+	var b2 := UIKit.cta("Altra gara coi dadi" if dde != null else "Nuova gara")
+	if dde != null:
+		b2.pressed.connect(func(): start_dde_race(_dde_last))
+	else:
+		b2.pressed.connect(show_menu)
 	acts.add_child(b2)
 	vb.add_child(acts)
 	_modal(vb, 760)
@@ -2706,10 +2883,15 @@ func _reserved(i: int) -> bool:
 	return false
 
 func _confirm() -> void:
-	if pending.is_empty():
+	if pending.is_empty() and dde == null:
 		return
 	var m := game.mat_after(cur, pending)
 	outs = game.compute_outs(cur, m)
+	if dde != null and outs.is_empty():
+		# nessun esito possibile: la navetta resta dov'è
+		game.oi += 1
+		_next_turn()
+		return
 	# una sola casella d'arrivo possibile (tipico nei rettilinei): si parte subito, senza chiedere
 	if outs.size() == 1:
 		_submit_move(pending, outs[0])
@@ -3204,7 +3386,7 @@ func _refresh() -> void:
 	if phase != _tab_phase:
 		_tab_phase = phase
 		_side_width()
-		var want := "nave" if phase in ["energy", "cards", "discard"] else "pista"
+		var want := "nave" if phase in ["energy", "cards", "discard", "dde"] else "pista"
 		if want != port_tab:
 			port_tab = want
 			_apply_tab()
@@ -3213,7 +3395,7 @@ func _refresh() -> void:
 	_sync_gadget_view()
 	board.preview = []
 	var sig := ""
-	if show_paths and phase == "cards" and cur != null and pending.size() > 0:
+	if show_paths and cur != null and ((phase == "cards" and pending.size() > 0) or phase == "dde"):
 		var m := game.mat_after(cur, pending)
 		# tutti i percorsi distinti (non solo uno per casella d'arrivo)
 		var seen := {}
@@ -3378,7 +3560,7 @@ func _stat_grid() -> Control:
 		for tt in ["Velocità", "Deriva", "Bonus", "Curva", "Punti"]:
 			ph.add_child(_tile(tt, "—"))
 		return ph
-	var m := game.mat_after(cur, pending if (phase == "cards" or phase == "dest") else [])
+	var m := game.mat_after(cur, pending if (phase == "cards" or phase == "dest" or phase == "dde") else [])
 	var speed: int = game.effective_speed(cur.cell, m)
 	var d: int = game.effective_drift(cur.cell, m)
 	var c: Dictionary = course.cells[cur.cell]
@@ -3430,7 +3612,7 @@ func _stat_grid() -> Control:
 	else:
 		top.add_child(_tile("Curva", "—"))
 	var pts: int = cur.energy - (SledGame.alloc_cost(en_draft) if phase == "energy" else 0)
-	var pt := _tile("Punti", str(pts) if game.energy_on else "—")
+	var pt := _tile("Punti", str(pts) if game.energy_on and dde == null else "—")
 	pt.tooltip_text = "Punti gadget rimasti"
 	(pt.get_child(0).get_child(1) as Label).add_theme_color_override("font_color", UIKit.ENERGY if pts > 0 else UIKit.MUTED)
 	top.add_child(pt)
@@ -3498,15 +3680,21 @@ func _action_text() -> String:
 				return _energy_wait_text() if _in_energy else "Si aspettano le mosse di tutti: quando ognuno ha programmato, le navette partono insieme."
 		"replay":
 			return "Replay: le navette si muovono insieme."
+		"dde":
+			if cur != null:
+				return "[b]%s[/b], programma i dadi del turno: guida, gadget, accumulo. Poi conferma." % cur.name
 		"energy":
 			if cur != null:
 				return "[b]%s[/b], investi in segreto i punti del turno: te ne restano [b]%d[/b]." % [cur.name, cur.energy]
 		"energyAI":
 			if cur != null:
-				return "[b]%s[/b] (CPU) sceglie i gadget…" % cur.name
+				return ("[b]%s[/b] (CPU) programma i dadi…" if dde != null else "[b]%s[/b] (CPU) sceglie i gadget…") % cur.name
 	return ""
 
 func _render_bottom() -> void:
+	# la console dei dadi vive per tutta la gara: si stacca prima di svuotare il pannello
+	if dde_console and dde_console.get_parent():
+		dde_console.get_parent().remove_child(dde_console)
 	UIKit.clear(bottom_box)
 	if game == null:
 		return
@@ -3521,6 +3709,16 @@ func _render_bottom() -> void:
 			b.pressed.connect(_show_results)
 			bottom_box.add_child(b)
 			return
+	if tab_btns.has("nave"):
+		(tab_btns["nave"] as Button).text = "Navetta e dadi" if dde != null else "Navetta e carte"
+	if dde != null:
+		if layout_mode != "land" and port_tab == "pista":
+			return
+		if dde_console == null:
+			_dde_bind(false)
+		if dde_console:
+			bottom_box.add_child(dde_console)
+		return
 	# telefono in verticale, scheda «pista»: sotto restano solo i comandi che servono sulla pista
 	if layout_mode != "land" and port_tab == "pista":
 		if phase == "dest":

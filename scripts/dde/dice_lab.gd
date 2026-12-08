@@ -11,6 +11,8 @@ extends Control
 ## Toccando un dado già assegnato torna nel lancio.
 
 signal closed
+## «Gara in pista»: chi ospita il laboratorio (main) avvia una gara di prova con questa navetta.
+signal race_requested(cfg: Dictionary)
 
 const TEAM := Color("cf3a30")
 const BG := Color("060b13")
@@ -91,6 +93,8 @@ func _ready() -> void:
 	_btn["cfg"] = _mk("Configura", func(): _open("cfg"))
 	_btn["log"] = _mk("Diario", func(): _open("log"))
 	_btn["new"] = _mk("Nuova prova", func(): new_run(cfg, rules, run_seed + 1))
+	_btn["race"] = _mk("Gara in pista", func(): race_requested.emit(cfg.duplicate(true)))
+	UIKit.style_button(_btn["race"], UIKit.WOOD, UIKit.SIGN_YELLOW, UIKit.WOOD_DARK, 2, 12)
 	_btn["undo"] = _mk("Annulla", act_undo)
 	_btn["clear"] = _mk("Azzera", act_clear)
 	_btn["go"] = UIKit.cta("TIRA I DADI")
@@ -417,19 +421,25 @@ func _layout() -> void:
 	if row2:
 		rx = W - pad
 	var bw := [136.0, 96.0, 112.0, 124.0]
-	if not row2 and W < 1100:
-		bw = [122.0, 84.0, 100.0, 112.0]
+	var narrow: bool = not row2 and W < 1100
+	if narrow:
+		bw = [84.0, 80.0, 100.0, 108.0]
+	(_btn["new"] as Button).text = "Nuova" if narrow else "Nuova prova"
+	var rw := 150.0 if not narrow else 128.0
+	if not row2:
+		rx -= rw; _place("race", Rect2(rx, 6, rw, bh)); rx -= 6
 	rx -= bw[0]; _place("new", Rect2(rx, 6, bw[0], bh)); rx -= 6
 	rx -= bw[1]; _place("log", Rect2(rx, 6, bw[1], bh)); rx -= 6
 	if row2:
 		rx = W - pad
+		rx -= rw; _place("race", Rect2(rx, ry, rw, bh)); rx -= 6
 	rx -= bw[2]; _place("cfg", Rect2(rx, ry, bw[2], bh)); rx -= 6
 	rx -= bw[3]; _place("rules", Rect2(rx, ry, bw[3], bh)); rx -= 6
-	var pw := 168.0 if (row2 or W >= 1100) else 138.0
+	var pw := 168.0 if (row2 or W >= 1100) else 132.0
 	rx -= pw
 	_preset.position = Vector2(rx, ry)
 	_preset.size = Vector2(pw, bh)
-	_R["turn"] = Rect2(_R["title"].end.x, 0, max(60.0, rx - 8 - _R["title"].end.x), 50) if not row2 else Rect2(_R["title"].end.x, 0, 180, 50)
+	_R["turn"] = Rect2(_R["title"].end.x, 0, max(0.0, rx - 8 - _R["title"].end.x), 50) if not row2 else Rect2(_R["title"].end.x, 0, 180, 50)
 	# --- circuito dei dadi in basso ---
 	var tray_h := 208.0 if _tall else 132.0
 	_R["tray"] = Rect2(pad, H - tray_h - pad, W - 2 * pad, tray_h)
@@ -935,7 +945,8 @@ func _draw() -> void:
 	var phn: String = {"idle": "pronto al lancio", "program": "programmazione", "exec": "esecuzione"}[ph]
 	var turn_r: Rect2 = (_R["turn"] as Rect2).grow_individual(-6, 0, -6, 0)
 	var turn_n: int = maxi(1, int(eng.st["turn"]) + (1 if ph == "idle" else 0))
-	_fit(self, fk, ("TURNO %d  -  %s" % [turn_n, phn]) if turn_r.size.x >= 250.0 else "TURNO %d" % turn_n, turn_r, 17, UIKit.HEAD)
+	if turn_r.size.x >= 64.0:
+		_fit(self, fk, ("TURNO %d  -  %s" % [turn_n, phn]) if turn_r.size.x >= 250.0 else "TURNO %d" % turn_n, turn_r, 17, UIKit.HEAD)
 	# colonne dei gadget
 	var names := ["ATTACCHI", "DIFESE", "MOVIMENTO"]
 	for c in 3:

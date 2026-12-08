@@ -2,7 +2,7 @@
 
 Ramo `dynamic-dice-engine`, nato da `main` al commit `78e1c32` (lo stesso dei test storici).
 `main`, GitHub Pages e Firebase non sono stati toccati. La gara classica con le carte è intatta.
-Ultimo aggiornamento: 7 dicembre 2026. Godot 4.7 stabile (lo stesso del workflow `pages.yml`).
+Ultimo aggiornamento: 8 dicembre 2026. Godot 4.7 stabile (lo stesso del workflow `pages.yml`).
 
 ## Dove siamo
 | Fase del mandato | Stato |
@@ -10,7 +10,8 @@ Ultimo aggiornamento: 7 dicembre 2026. Godot 4.7 stabile (lo stesso del workflow
 | 1. Audit, test legacy, lotto DDE e stress riprodotti | fatto |
 | 2. DiceEngine indipendente con test | fatto |
 | 3. Dice Lab giocabile | fatto, **in attesa dell'approvazione di Stefano** |
-| 4. Officina modulare DDE, adattatore alla gara | non iniziata (dopo l'approvazione) |
+| 4a. Gara di prova in pista col motore a dadi (chiesta da Stefano l'8/12 per provare meglio) | fatta: una persona contro quattro CPU, su questo dispositivo |
+| 4b. Officina modulare DDE, integrazione definitiva nella gara | non iniziata (dopo l'approvazione) |
 | 5. CPU, 100.000 gare, bilanciamento | non iniziata |
 | 6. Multiplayer, staging, pubblicazione | non iniziata |
 
@@ -19,6 +20,8 @@ Ultimo aggiornamento: 7 dicembre 2026. Godot 4.7 stabile (lo stesso del workflow
 - `scripts/dde/dice_engine.gd` - regole pure, senza grafica: stato in JSON, seme, dadi con identità, piano provvisorio, conferma atomica, impronta dello stato.
 - `scripts/dde/dice_bench.gd` - banco prova del laboratorio: due droni bersaglio, effetti ridotti con le cifre di SledGame.
 - `scripts/dde/die_view.gd`, `scripts/dde/dice_lab.gd`, `scenes/dice_lab.tscn` - il Dice Lab.
+- `scripts/dde/dice_race.gd` - adattatore fra dadi e SledGame: lancio, CPU del simulatore storico, conferma della persona, penalità. `scripts/dde/dice_console.gd` - la plancia dei dadi nel pannello accanto alla pista.
+- `main.gd`: `start_dde_race` e una diramazione `dde != null` nel giro (programmazione al posto della fase gadget, movimento senza carte). Con `dde == null` il codice della gara classica è quello di prima.
 - Ritocchi minimi al gioco esistente: `modular_pod.gd` (+ dizionario `mounts` con i punti di aggancio), `home_menu.gd` (+ tasto «Dice Lab» in alto a sinistra), `main.gd` (+ `show_dicelab`).
 - `docs/dde/consegna/` - specifica, regolamento, rapporto, simulatore storico e log del lotto V2 n.0 dal passaggio di consegne.
 
@@ -26,12 +29,20 @@ Ultimo aggiornamento: 7 dicembre 2026. Godot 4.7 stabile (lo stesso del workflow
 Aprire il progetto con Godot 4.7 sul ramo `dynamic-dice-engine`, avviare il gioco e toccare **Dice Lab** in alto a sinistra nella pagina iniziale (oppure avviare la scena `scenes/dice_lab.tscn`).
 Tocca un dado e poi la destinazione, oppure trascinalo; un tocco su un dado già assegnato lo riporta nel lancio. Toccando una scheda senza dado scelto si leggono facce, ricarica ed effetti per livello.
 
+## Gara di prova in pista
+Dal Dice Lab, tasto **Gara in pista**: parte una gara sulla pista scelta nel menu «Gara», con la navetta montata nel laboratorio (rosso) contro quattro CPU coi modelli V2.
+Ogni giro: tutti programmano i dadi (le CPU subito, la persona dalla console: guida, gadget, accumulo, bersaglio del cecchino), poi gli arpioni, poi le navette si muovono in ordine di gara con la guida programmata; se gli arrivi possibili sono più d'uno la persona tocca la casella sulla pista. Mentre si programma, velocità e deriva in alto seguono i dadi messi sulla guida e il tasto «Percorsi» mostra dove si può arrivare.
+Solo su questo dispositivo e con una persona sola: niente online, niente variante simultanea, niente Gran Tour.
+
 ## Test (comandi riproducibili)
 | Comando | Esito 7/12/2026 |
 |---|---|
 | `godot --headless --path . -s res://tests/dde_engine_test.gd -- 10000` | OK: 10.449 controlli, 0 falliti (10.000 sequenze casuali, 79.620 turni, 15.980 piani guasti rifiutati) |
 | `godot --headless --path . -s res://tests/dde_engine_parity.gd -- 250 40000 docs/dde/consegna/lotto_V2_0.log` (percorso assoluto del log) | OK: 250 gare vere, risultato identico carattere per carattere al log storico |
 | `godot --headless --path . -s res://tests/dde_lab_play.gd` | OK: 116.184 controlli, 0 falliti (25 turni di fila, 18 gadget, trascinamenti, errori, 7 formati di schermo) |
+| `godot --headless --path . -s res://tests/dde_race_logic.gd -- 30` | OK: 30 gare complete con una «persona» che programma a caso, oltre 10.000 controlli, 0 falliti |
+| `xvfb-run godot --path . --rendering-driver opengl3 --resolution 1280x720 -s res://tests/dde_race_shots.gd -- gara 60` | OK: gara intera dal Dice Lab alla classifica (16 giri) con tocchi veri sulla finestra; anche 960x720 e 720x1280 per un giro |
+| Gara classica con le carte avviata da `main` dopo le modifiche | OK: fasi partenza, gadget, carte; `dde` nullo; cinque carte in mano |
 | `xvfb-run godot --path . --rendering-driver opengl3 --resolution 1280x720 -s res://tests/dde_lab_shots.gd -- land Standard` | OK: screenshot veri in `/tmp/shots` |
 | `xvfb-run godot --path . --rendering-driver opengl3 -s res://tests/dde_menu_shot.gd` | OK: apertura dal menu, tocchi e trascinamento passando dalla finestra |
 | `tests/gadget_check.gd`, `tests/fan_rules.gd`, `tests/drift_dir.gd`, `tests/drift_persist.gd`, `tests/run_ai.gd` | OK come su `main` |
@@ -80,11 +91,13 @@ Tocca un dado e poi la destinazione, oppure trascinalo; un tocco su un dado già
 - Il banco prova non è la pista: niente traiettorie, curve, vento. I bersagli sono due droni fermi; l'ordine degli effetti sul banco (arpione, EMP, cecchino, missile, raffica, mine e scia, nanobot, onda) è una semplificazione.
 - Su finestre quasi quadrate e piccole (sotto 900 di larghezza logica e meno alte di un iPad in verticale) con tutti i 18 gadget le schede diventano molto basse: non si sovrappongono, ma si leggono male.
 - La scelta di tirare meno dadi del massimo non è ancora nell'interfaccia (il regolamento la consente).
+- Console di gara su iPad in orizzontale: con dieci gadget le schede sono basse e i dadi negli slot piccoli (si tocca tutta la scheda, ma si leggono a fatica).
+- In gara la persona non può ancora tirare meno dadi né cambiare programmazione dopo la conferma; i gadget attivati si vedono accesi sulla console ma il dado va subito in ricarica.
 - Nessuna build web di prova: gli screenshot vengono da Godot su Linux con rendering software.
 - Le animazioni sono spostamenti e lancio dei dadi; nessun effetto 3D dei gadget sul ponte.
 
 ## Prossimi passi (dopo l'approvazione del Dice Lab)
 1. Officina DDE: plancia generata dal loadout, budget, schema versionato accanto a `eng/mt/bat`.
-2. Adattatore `dice_to_pending` in SledGame: modalità gara DDE separata dalla classica, senza `draw_up` e `ai_discard`.
-3. Console di gara con la pista (65/35), avversari e bersagli veri.
+2. Gara DDE dal menu «Gara» (scelta di pista, colori e navette), più persone sullo stesso dispositivo, online.
+3. Scelta di tirare meno dadi, replay e classifica con i dati dei dadi.
 4. CPU con più politiche e piano delle 100.000 gare.
