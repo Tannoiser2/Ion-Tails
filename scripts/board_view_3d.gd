@@ -50,12 +50,7 @@ var _snow_gone := {}        # cumuli già spazzati in questa animazione (prima c
 var _fx: Node3D
 static var _puff_mat: StandardMaterial3D
 var _teams := {}           # id -> {node: TeamModel, label: Label3D, ring: MeshInstance3D}
-var _touches := {}
-var _press := Vector2.ZERO
-var _moved := false
-var _pinch := 0.0
-var _twist := 0.0
-var _mid_y := 0.0
+var tocco := ToccoMappa.new()
 var _t := 0.0
 
 ## Tempo di ogni passo durante il movimento delle navette (secondi per casella).
@@ -968,50 +963,28 @@ func _pan(rel: Vector2) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if cam == null:
 		return
-	if ev is InputEventScreenTouch:
-		if ev.pressed:
-			_touches[ev.index] = ev.position
-			if _touches.size() == 1:
-				_press = ev.position
-				_moved = false
-			elif _touches.size() == 2:
-				var v: Array = _touches.values()
-				_pinch = (v[0] as Vector2).distance_to(v[1])
-				_twist = ((v[1] as Vector2) - (v[0] as Vector2)).angle()
-				_mid_y = ((v[0] as Vector2).y + (v[1] as Vector2).y) * 0.5
-		else:
-			_touches.erase(ev.index)
-			if _touches.is_empty() and not _moved:
-				tapped.emit(_screen_to_world(ev.position))
-	elif ev is InputEventScreenDrag:
-		_touches[ev.index] = ev.position
-		if _touches.size() == 1:
-			if ev.position.distance_to(_press) > 12:
-				_moved = true
-			if _moved:
-				_pan(ev.relative)
-		elif _touches.size() == 2:
-			_moved = true
-			var v: Array = _touches.values()
-			var a: Vector2 = v[0]
-			var b: Vector2 = v[1]
-			var d := a.distance_to(b)
-			if _pinch > 0:
-				dist_goal = clamp(dist_goal * _pinch / d, 1.5, 30.0)
+	# Tocco: un dito sposta, due dita pizzicano, ruotano nello stesso verso delle dita e, salendo o scendendo
+	# insieme, inclinano la vista. Dopo un gesto a due dita il dito rimasto non sposta finché non si alzano tutte.
+	var g := tocco.evento(ev)
+	if not g.is_empty():
+		if g["clic"]:
+			tapped.emit(_screen_to_world(g["centro"]))
+		if ev is InputEventScreenDrag:
+			if g["zoom"] != 1.0:
+				dist_goal = clamp(dist_goal / g["zoom"], 1.5, 30.0)
 				dist = dist_goal
-				if follow and abs(_pinch / d - 1.0) > 0.01: set_follow(false)
-			_pinch = d
-			var ang := (b - a).angle()
-			var da := wrapf(ang - _twist, -PI, PI)
-			if abs(da) > 0.002:
-				yaw_goal -= da
+				if follow and abs(g["zoom"] - 1.0) > 0.01: set_follow(false)
+			if abs(g["ruota"]) > 0.002:
+				yaw_goal -= g["ruota"]          # con questa telecamera, meno = la pista gira come le dita
 				yaw = yaw_goal
 				if follow: set_follow(false)
-			_twist = ang
-			var my := (a.y + b.y) * 0.5
-			pitch = clamp(pitch + (my - _mid_y) * 0.004, deg_to_rad(18), deg_to_rad(88))
-			_mid_y = my
-	elif ev is InputEventMouseButton and ev.pressed:
+			if g["dita"] >= 2:
+				pitch = clamp(pitch + g["inclina"] * 0.004, deg_to_rad(18), deg_to_rad(88))   # dita che salgono: vista più radente
+			# un dito sposta solo dopo un piccolo tratto (un tocco non sgancia la telecamera che segue)
+			if g["sposta"] != Vector2.ZERO and (g["dita"] >= 2 or tocco._mosso):
+				_pan(g["sposta"])
+		return
+	if ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_WHEEL_UP:
 			dist_goal = clamp(dist_goal / 1.12, 1.5, 30.0)
 			if follow: set_follow(false)
